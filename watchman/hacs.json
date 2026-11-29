@@ -1,5 +1,5 @@
 {
-  "name": "Alice Containment Alarm",
+  "name": "Watchman",
   "content_in_root": false,
   "filename": "custom_components/alice_containment_alarm",
   "render_readme": true,

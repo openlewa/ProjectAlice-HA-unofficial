@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Alice Containment Alarm",
+        "title": "Watchman",
         "description": "Configure monitored contacts, alarm outputs, and trusted deactivation methods.",
         "data": {
           "name": "Name",
@@ -19,7 +19,7 @@
       }
     },
     "abort": {
-      "already_configured": "This containment alarm instance is already configured."
+      "already_configured": "This Watchman instance is already configured."
     }
   }
 }

@@ -10,15 +10,15 @@ Aufbau: Home Assistant läuft mit Supervisor auf einem eigenen PC. Der Radxa Dra
 M1, M2 und M4 sind ein Vorschlag zur Aufteilung, M0, M3 und M5 sind abgestimmt.
 
 - [ ] **M0: Fundament.** Roadmap wiederherstellen, CI anlegen (Tests, hassfest, HACS-Validierung), Persona-Spec ins Repo, Entwurfs-PR #4 schließen
-- [ ] **M1: Gesprächsagent.** Persona Shell als Ollama-Gesprächsagent, Prompt-Vorlage "Du bist {persona_name}, ...", Alice (`redqueen`) als Standard, lokale Befehle zuerst
+- [ ] **M1: Gesprächsagent.** Persona Shell als Ollama-Gesprächsagent, Prompt-Vorlage "Du bist {persona_name}, ...", Alice (`redqueen`) als Standard, lokale Befehle zuerst → [Plan](plans/m1-persona-shell.md) *(Vorschlag)*
 - [ ] **M2: Charakter.** Stimmungsmodul aus HA-Ereignissen (etwa fünf Launen), Gedächtnis (Namen, Vorlieben, Gespräche, Termine), Spitzname bei der Einrichtung
 - [ ] **M3: Ausfallsicherheit.** Fallback-Kette ohne LLM mit Persona-Vorlagen, wenn der Q6A nicht erreichbar ist
 - [ ] **M4: Ungefragtes Reden und Watchman.** Stufen Aus, Wichtig, Gesprächig mit Ruhezeit; Containment heißt als Funktion Watchman ("Containment" bleibt Synonym der Queen-Personas)
 - [ ] **M5: Agenten-Modus (nach dem MVP).** Leichter Agent mit demselben 3B-Modell, kurzem Kontext, festem Werkzeugset (Termine und Erinnerungen, Gedächtnis, HA-Szenen und Automationen, Watchman), höchstens zwei bis drei Schritte, Bestätigung vor Schlössern, Alarm und Herd
 
-Danach: Persona-Packs `thequeen` (monoton, roboterhaft), `whitequeen` (einfühlsam, freundlich) und `takoma` (freundlich, verspielt, nachdenklich; Charakter ist in der Spec festgehalten). Hermes-Agent und OpenClaw sind nicht mehr geplant.
+Danach: Persona-Packs `thequeen` (monoton, roboterhaft), `whitequeen` (einfühlsam, freundlich) und `takoma` (freundlich, verspielt, nachdenklich, loyal, begeistert; Charakter ist in der Spec festgehalten). Hermes-Agent und OpenClaw sind nicht mehr geplant.
 
-Hinweis zum Backlog: Der Name `facility_protocol` in der alten Roadmap ist durch Watchman ersetzt. Die Persona-Shell-Umbenennung der Docs (README, `skills/README.md`) liegt im Branch `cursor/persona-shell-branding-spec-f8e3` und ist auf `master` noch nicht übernommen; die Phase-0-Haken unten beziehen sich auf diesen Branch.
+Hinweis zum Backlog: Der Name `facility_protocol` in der alten Roadmap ist durch Watchman ersetzt. Der Ordner `Containment Alarm Skill/` wurde in `watchman/` umbenannt (PR Watchman-Umbenennung). Die Persona-Shell-Umbenennung der Docs (README, `skills/README.md`) liegt im Branch `cursor/persona-shell-branding-spec-f8e3` und ist auf `master` noch nicht übernommen; die Phase-0-Haken unten beziehen sich auf diesen Branch.
 
 ---
 
@@ -85,7 +85,7 @@ See [☂ Persona Shell Umbrella](../../skills/README.md).
 - [x] Consolidate roadmap into this file
 - [x] Rename umbrella catalog
 - [x] Update README umbrella + roadmap links
-- [x] Update Containment extension README links
+- [x] Watchman-Erweiterung in `watchman/` umbenannt und README aktualisiert
 
 ## Phase 1 — Scaffold (done)
 
@@ -95,7 +95,7 @@ See [☂ Persona Shell Umbrella](../../skills/README.md).
 - [x] RedQueen mood/persona state model (incl. `amorous`)
 - [x] User Memory (roles, titles, voice/style, relationship)
 - [x] Extension registry (discovery + sentence path collection for **extensions**)
-- [x] Containment extension extracted (`Containment Alarm Skill/`)
+- [x] Containment-Erweiterung extrahiert (jetzt `watchman/`)
 - [x] Containment state machine (initial)
 - [x] `sensor.alice_status` (Idle, STT, Thinking, TTS)
 - [x] Unit tests: RedQueen, user memory, conversation phrases, containment

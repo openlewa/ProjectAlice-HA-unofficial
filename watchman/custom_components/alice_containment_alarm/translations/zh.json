@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Alice Containment Alarm",
+        "title": "Watchman",
         "description": "配置受监控的门窗触点、警报输出和可信解除方式。",
         "data": {
           "name": "名称",
@@ -19,7 +19,7 @@
       }
     },
     "abort": {
-      "already_configured": "此 Containment Alarm 实例已配置。"
+      "already_configured": "此 Watchman 实例已配置。"
     }
   }
 }

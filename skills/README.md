@@ -16,9 +16,9 @@ Each listed addon should include:
 
 | Name | Type | Languages | Status | Description |
 | --- | --- | --- | --- | --- |
-| Watchman | extension | de, en, fr, it, es, zh, ja, ko, pt | in-repo (`Watchman Skill/`) | Configurable security routine with Green/Yellow/Red levels, voice PIN, and acoustic alarm limits. |
+| Watchman | extension | de, en, fr, it, es, zh, ja, ko, pt | in-repo (`watchman/`) | Konfigurierbarer Sicherheitsmodus mit Grün/Gelb/Rot-Stufen, Sprach-PIN und akustischen Alarmlimits. |
 
-Repository path for local development: `Watchman Skill/`
+Repository path for local development: `watchman/`
 
 Planned separate repository: move the folder contents to a dedicated HACS repo when ready.
 

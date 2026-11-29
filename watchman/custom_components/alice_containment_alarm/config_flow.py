@@ -1,4 +1,4 @@
-"""Config flow for Alice Containment Alarm."""
+"""Config flow für Watchman."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from .const import (
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_NAME, default="Containment Alarm"): cv.string,
+        vol.Required(CONF_NAME, default="Watchman"): cv.string,
         vol.Required(CONF_CONTACT_SENSORS): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"])
         ),
@@ -61,7 +61,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
 
 
 class AliceContainmentAlarmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for Alice Containment Alarm."""
+    """Config-Flow-Handler für Watchman."""
 
     VERSION = 1
 

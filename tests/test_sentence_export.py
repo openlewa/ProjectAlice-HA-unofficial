@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ALICE = ROOT / "custom_components" / "alice"
 CONTAINMENT = (
     ROOT
-    / "Containment Alarm Skill"
+    / "watchman"
     / "custom_components"
     / "alice_containment_alarm"
     / "sentences"

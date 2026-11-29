@@ -1,0 +1,33 @@
+enable_containment_mode:
+  name: Watchman-Modus aktivieren
+  description: Aktiviert den Watchman-Modus und wertet konfigurierte Kontaktsensoren aus.
+  fields: {}
+
+disable_containment_mode:
+  name: Watchman-Modus deaktivieren
+  description: Deaktiviert den Watchman-Modus und setzt den Alarmzustand zurück.
+  fields: {}
+
+acknowledge_alarm:
+  name: Alarm bestätigen
+  description: Deaktiviert den Alarm, wenn die richtige PIN eingegeben wird.
+  fields:
+    pin:
+      name: PIN
+      description: Alarm-PIN zur Bestätigung des aktiven Alarms.
+      required: true
+      example: "1234"
+      selector:
+        text:
+
+set_pin:
+  name: Alarm-PIN setzen
+  description: Speichert einen gehashten Alarm-PIN für Sprach- oder Dienst-Bestätigung.
+  fields:
+    pin:
+      name: PIN
+      description: Neue Alarm-PIN mit mindestens vier Zeichen.
+      required: true
+      example: "1234"
+      selector:
+        text:
