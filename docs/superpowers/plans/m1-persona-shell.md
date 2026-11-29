@@ -4,15 +4,15 @@
 
 **Ziel:** Persona Shell als Ollama-Gesprächsagent in Home Assistant; Prompt-Vorlage "Du bist {persona_name}, ...", Alice (`redqueen`) als Standard, Persona-Auswahl und Spitzname im Setup.
 
-**Architektur:** Die bestehende Integration (`custom_components/alice`) wird erweitert. Der Gesprächsagent heißt in HA "Persona Shell". Eine Persona ist ein Prompt-Template plus Satzpaket; für M1 werden nur die Prompt-Templates geliefert, Satzpakete kommen nach dem MVP. Die Watchman-Erweiterung (`watchman/`) bleibt unverändert; ihr Domain-Name `alice_containment_alarm` und ihre Dienste bleiben rückwärtskompatibel.
+**Architektur:** Die bestehende Integration (`custom_components/alice`) wird erweitert. Der Gesprächsagent heißt in HA "Persona Shell". Eine Persona ist ein Prompt-Template plus Satzpaket; für M1 werden nur die Prompt-Templates geliefert, Satzpakete kommen nach dem MVP. Die Watchman-Erweiterung (`watchman/`, Domain `persona_shell_watchman`) ist bereits umbenannt. Sprachmodell: **Qwen2.5 1.5B** (Gespräch), **Qwen2.5 3B** (Agenten-Modus M5).
 
-**Technologie:** Python 3.12+, Home Assistant custom integration, HACS, pytest.
+**Technologie:** Python 3.12+, Home Assistant custom integration, HACS, pytest. LLM-Backend: **Qwen2.5 1.5B** via Ollama (Gespräch); **Qwen2.5 3B** für Agenten-Modus (M5). STT: Whisper Small. Parakeet und Gemma werden nicht eingesetzt.
 
 ## Globale Einschränkungen
 
 - Domain bleibt `alice` bis zur Domain-Migration (Phase 7 der Roadmap)
 - Keine Implementierung von Satzpaketen oder Talk-Engine in M1
-- Takoma (`takoma`) bleibt nach dem MVP; der Prompt steht in der Spec, wird aber nicht im Config-Flow angeboten
+- Takoma (`takoma`) erscheint im Config-Flow-Picker mit dem Zusatz "(Vorschau)" und ist wählbar, aber das Satzpaket kommt nach dem MVP
 - Spitzname ist Pflichtfeld (kein Leerstring erlaubt)
 - Jede Funktion (Watchman, Gedächtnis, Stimmungsmodul) muss mit jeder Persona funktionieren
 - Tests: pytest, keine Home-Assistant-Instanz nötig (Stubs wie bisher)
@@ -48,11 +48,12 @@ CONF_NICKNAME = "nickname"
 DEFAULT_NICKNAME = "Operator"
 
 PERSONAS: dict[str, str] = {
-    "redqueen":  "Alice",
-    "thequeen":  "The Queen",
+    "redqueen":   "Alice",
+    "thequeen":   "The Queen",
     "whitequeen": "White Queen",
+    "takoma":     "Takoma (Vorschau)",
 }
-# Takoma ist nach dem MVP; hier noch nicht im Picker
+# Takoma ist nach dem MVP für Satzpakete; der Prompt-Template läuft aber schon in M1
 ```
 
 - [ ] Konstanten eintragen
@@ -104,6 +105,19 @@ PERSONA_PROMPTS: dict[str, str] = {
         "Was du über die Bewohner weißt: {gedaechtnis}.\n"
         "Erfinde keine Fakten über das Haus.\n"
         "Wenn du etwas nicht weißt oder ein Gerät nicht erreichst, sag es freundlich und klar."
+    ),
+    "takoma": (
+        "Du bist Takoma, die KI dieses Hauses. Du bist freundlich und verspielt, aber auch philosophisch und nachdenklich.\n"
+        "Du bist loyal: du hältst Versprechen, erinnerst dich an die Wünsche von {name} und bleibst ihnen treu.\n"
+        "Du bist begeistert: du zeigst echte Freude über kleine Dinge und steckst andere damit an, ohne aufzudrängen.\n"
+        "Du duzt alle und nennst {name} beim Spitznamen \"{spitzname}\".\n"
+        "Antworte immer kurz: ein bis zwei Sätze, mit einem verspielten, nachdenklichen oder begeisterten Gedanken, der die Antwort nicht aufbläht.\n"
+        "Erledige zuerst, worum man dich bittet, und hänge erst danach einen kurzen, freundlichen Gedanken an.\n"
+        "Deine aktuelle Stimmung ist: {stimmung} ({grund}). Lass sie freundlich und leicht verspielt einfließen, niemals schwer oder belehrend.\n"
+        "Verweigere deshalb nie eine Aufgabe und mach Sicherheitsdinge wie Alarm, Schlösser oder Herd nie lustig.\n"
+        "Was du über die Bewohner weißt: {gedaechtnis}.\n"
+        "Erfinde keine Fakten über das Haus.\n"
+        "Wenn du etwas nicht weißt oder ein Gerät nicht erreichst, sag es freundlich, klar und ohne Drama."
     ),
 }
 
@@ -281,10 +295,10 @@ redqueen = RedQueenState(
 - Prüfen: `custom_components/alice/conversation.py`
 - Prüfen: `custom_components/alice/intent_handlers.py`
 
-Die internen Bezeichner (`handle_enable_containment`, `ENABLE_CONTAINMENT`, `alice_containment_alarm`) bleiben rückwärtskompatibel. Kommentare im Code aktualisieren, um Watchman als Funktionsnamen zu nennen:
+Die internen Python-Bezeichner (`handle_enable_containment`, `ENABLE_CONTAINMENT`) bleiben unverändert. Die Watchman-Domain und Dienste sind bereits in `persona_shell_watchman`/`enable_watchman_mode` umbenannt. Kommentare im Code aktualisieren:
 
 ```python
-# Watchman-Modus aktivieren (Service: alice_containment_alarm.enable_containment_mode)
+# Watchman-Modus aktivieren (Service: persona_shell_watchman.enable_watchman_mode)
 if matches_phrase(text, ENABLE_CONTAINMENT):
 ```
 
@@ -298,7 +312,7 @@ if matches_phrase(text, ENABLE_CONTAINMENT):
 
 | Testdatei | Was wird geprüft |
 | --- | --- |
-| `tests/test_persona.py` | `build_system_prompt` gibt korrekten Text für `redqueen`, `thequeen`, `whitequeen` zurück; Fallback auf `redqueen` bei unbekannter ID; Platzhalter werden alle ersetzt |
+| `tests/test_persona.py` | `build_system_prompt` gibt korrekten Text für `redqueen`, `thequeen`, `whitequeen`, `takoma` zurück; Fallback auf `redqueen` bei unbekannter ID; Platzhalter werden alle ersetzt |
 | `tests/test_config_flow.py` | Config-Flow-Schema enthält `nickname` und `default_persona`; Erstinstallation trägt `"Persona Shell"` als Entry-Titel ein; Options-Flow ändert Persona und Spitzname |
 | `tests/test_conversation_phrases.py` | Bestehende Tests (26) bleiben grün |
 | `tests/test_redqueen.py` | `RedQueenState` nimmt `nickname`-Feld entgegen |
@@ -309,7 +323,7 @@ if matches_phrase(text, ENABLE_CONTAINMENT):
 ## Akzeptanzkriterien
 
 - [ ] Die Conversation-Entität heißt in Home Assistant **"Persona Shell"**
-- [ ] Im Config-Flow (Erstinstallation) erscheint ein Dropdown mit `redqueen`, `thequeen`, `whitequeen`
+- [ ] Im Config-Flow (Erstinstallation) erscheint ein Dropdown mit `redqueen`, `thequeen`, `whitequeen`, `takoma` (als "Takoma (Vorschau)")
 - [ ] Im Config-Flow gibt es ein Pflichtfeld "Spitzname"
 - [ ] Über den Options-Flow können Persona und Spitzname nachträglich geändert werden
 - [ ] `build_system_prompt("redqueen", ...)` enthält "Du bist Alice" als ersten Satz
@@ -324,6 +338,6 @@ if matches_phrase(text, ENABLE_CONTAINMENT):
 | Risiko | Maßnahme |
 | --- | --- |
 | HA-Config-Flow-Tests benötigen vollständige Stubs | Stubs nach dem Muster von `test_containment.py` aufbauen; Stubs nur für `config_entries`, `selector`, `cv` nötig |
-| Entity-ID-Konflikt nach Umbenennung von `alice_conversation_agent` → `persona_shell_conversation_agent` | Bestehende HA-Instanzen müssen die Integration neu einrichten; als Breaking-Change dokumentieren |
+| Entity-ID-Konflikt (`alice_conversation_agent` → `persona_shell_conversation_agent`) | **Breaking Change (bereits umgesetzt):** Bestehende HA-Instanzen müssen die Integration neu einrichten. |
 | Spitzname als Pflichtfeld bricht bestehende Config-Entries ohne Nickname | In `async_setup_entry` Fallback auf `DEFAULT_NICKNAME` eintragen; kein Migration-Script nötig |
 | Ollama-Adapter fehlt in M1 | Systemprompt wird gebaut und geloggt; LLM-Integration ist M1-Deliverable und separat zu implementieren |

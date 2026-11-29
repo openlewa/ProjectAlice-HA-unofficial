@@ -1,5 +1,5 @@
 {
-  "domain": "alice_containment_alarm",
+  "domain": "persona_shell_watchman",
   "name": "Watchman",
   "codeowners": ["@openlewa"],
   "config_flow": true,

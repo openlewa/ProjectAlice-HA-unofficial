@@ -1,4 +1,4 @@
-"""Button platform for Alice Containment Alarm."""
+"""Button-Plattform für Watchman."""
 
 from __future__ import annotations
 
@@ -15,19 +15,19 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up containment buttons."""
+    """Watchman-Buttons einrichten."""
     controller = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         [
-            EnableContainmentButton(controller, entry),
-            DisableContainmentButton(controller, entry),
+            EnableWatchmanButton(controller, entry),
+            DisableWatchmanButton(controller, entry),
             TestAlarmOutputButton(controller, entry),
         ]
     )
 
 
-class ContainmentButton(ButtonEntity):
-    """Shared button behavior."""
+class WatchmanButton(ButtonEntity):
+    """Gemeinsames Button-Verhalten für Watchman."""
 
     _attr_has_entity_name = True
 
@@ -37,35 +37,35 @@ class ContainmentButton(ButtonEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
             "name": entry.title,
-            "manufacturer": "Project Alice",
-            "model": "Containment Alarm",
+            "manufacturer": "Persona Shell",
+            "model": "Watchman",
         }
 
 
-class EnableContainmentButton(ContainmentButton):
-    """Enable containment mode."""
+class EnableWatchmanButton(WatchmanButton):
+    """Watchman-Modus aktivieren."""
 
-    _attr_name = "Enable Containment Mode"
-    _attr_unique_id = f"{DOMAIN}_enable_containment"
+    _attr_name = "Enable Watchman Mode"
+    _attr_unique_id = f"{DOMAIN}_enable_watchman"
     _attr_icon = "mdi:shield-check"
 
     async def async_press(self) -> None:
         await self._controller.enable()
 
 
-class DisableContainmentButton(ContainmentButton):
-    """Disable containment mode."""
+class DisableWatchmanButton(WatchmanButton):
+    """Watchman-Modus deaktivieren."""
 
-    _attr_name = "Disable Containment Mode"
-    _attr_unique_id = f"{DOMAIN}_disable_containment"
+    _attr_name = "Disable Watchman Mode"
+    _attr_unique_id = f"{DOMAIN}_disable_watchman"
     _attr_icon = "mdi:shield-off"
 
     async def async_press(self) -> None:
         await self._controller.disable()
 
 
-class TestAlarmOutputButton(ContainmentButton):
-    """Trigger a short alarm output test."""
+class TestAlarmOutputButton(WatchmanButton):
+    """Kurzen Alarmausgangstest auslösen."""
 
     _attr_name = "Test Alarm Output"
     _attr_unique_id = f"{DOMAIN}_test_alarm_output"

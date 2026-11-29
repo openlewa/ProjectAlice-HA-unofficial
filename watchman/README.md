@@ -39,7 +39,7 @@ Der Watchman-Modus ist eine konfigurierbare Home-Assistant-Sicherheitsroutine. E
 
 ### Manuell
 
-`custom_components/alice_containment_alarm` in das Home-Assistant-`custom_components`-Verzeichnis kopieren und Home Assistant neu starten.
+`custom_components/persona_shell_watchman` in das Home-Assistant-`custom_components`-Verzeichnis kopieren und Home Assistant neu starten.
 
 ## Konfiguration
 
@@ -55,7 +55,7 @@ Während der Einrichtung können folgende Optionen festgelegt werden:
 PIN über den Dienst setzen:
 
 ```yaml
-service: alice_containment_alarm.set_pin
+service: persona_shell_watchman.set_pin
 data:
   pin: "1234"
 ```
@@ -64,25 +64,25 @@ data:
 
 | Dienst | Beschreibung |
 | --- | --- |
-| `alice_containment_alarm.enable_containment_mode` | Aktiviert den Watchman-Modus |
-| `alice_containment_alarm.disable_containment_mode` | Deaktiviert den Watchman-Modus |
-| `alice_containment_alarm.acknowledge_alarm` | Bestätigt einen aktiven Alarm mit PIN |
-| `alice_containment_alarm.set_pin` | Speichert einen gehashten Alarm-PIN |
+| `persona_shell_watchman.enable_watchman_mode` | Aktiviert den Watchman-Modus |
+| `persona_shell_watchman.disable_watchman_mode` | Deaktiviert den Watchman-Modus |
+| `persona_shell_watchman.acknowledge_alarm` | Bestätigt einen aktiven Alarm mit PIN |
+| `persona_shell_watchman.set_pin` | Speichert einen gehashten Alarm-PIN |
 
-> Hinweis: Die Dienstnamen (`enable_containment_mode`, `disable_containment_mode`) wurden für Abwärtskompatibilität beibehalten. Bestehende Automationen funktionieren weiterhin ohne Änderung. Eine Migration auf zukünftige `watchman.*`-Dienstnamen ist für einen späteren Major-Release geplant.
+**Breaking Change**: Dienste heißen jetzt `persona_shell_watchman.enable_watchman_mode` und `persona_shell_watchman.disable_watchman_mode` (vorher `alice_containment_alarm.enable_containment_mode`/`disable_containment_mode`). Bestehende Automationen müssen aktualisiert werden.
 
 ## Entitäten
 
 | Entität | Beschreibung |
 | --- | --- |
-| `binary_sensor.*_containment_mode` | Ob der Watchman-Modus aktiv ist |
+| `binary_sensor.*_watchman_mode` | Ob der Watchman-Modus aktiv ist |
 | `sensor.*_security_level` | Aktuelle Sicherheitsstufe (`green`, `yellow`, `red`) |
 | `sensor.*_open_contacts` | Anzahl und Liste offener überwachter Kontakte |
-| `button.*_enable_containment_mode` | Watchman-Modus aktivieren |
-| `button.*_disable_containment_mode` | Watchman-Modus deaktivieren |
+| `button.*_enable_watchman_mode` | Watchman-Modus aktivieren |
+| `button.*_disable_watchman_mode` | Watchman-Modus deaktivieren |
 | `button.*_test_alarm_output` | Kurzer Alarmausgangstest |
 
-> Hinweis: Entitäts-IDs und HA-Domain (`alice_containment_alarm`) wurden für Abwärtskompatibilität beibehalten. Bestehende Dashboards und Automationen funktionieren weiterhin.
+**Breaking Change**: Die HA-Domain heißt jetzt `persona_shell_watchman` (vorher `alice_containment_alarm`). Bestehende Automationen und Entity-Referenzen müssen aktualisiert werden.
 
 ## Persona-Shell-Integration
 
@@ -119,14 +119,14 @@ python -m pytest watchman/tests -q
 Erweiterungs-Manifest validieren:
 
 ```bash
-python -c "import json; json.load(open('watchman/custom_components/alice_containment_alarm/alice_extension.json'))"
+python -c "import json; json.load(open('watchman/custom_components/persona_shell_watchman/alice_extension.json'))"
 ```
 
 ## Eigenständiges Repository
 
 Dieser Ordner ist bewusst eigenständig:
 
-- `custom_components/alice_containment_alarm/`
+- `custom_components/persona_shell_watchman/`
 - `hacs.json`
 - `SKILL.md`
 - `README.md`

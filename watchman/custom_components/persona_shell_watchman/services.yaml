@@ -1,9 +1,9 @@
-enable_containment_mode:
+enable_watchman_mode:
   name: Watchman-Modus aktivieren
   description: Aktiviert den Watchman-Modus und wertet konfigurierte Kontaktsensoren aus.
   fields: {}
 
-disable_containment_mode:
+disable_watchman_mode:
   name: Watchman-Modus deaktivieren
   description: Deaktiviert den Watchman-Modus und setzt den Alarmzustand zurück.
   fields: {}

@@ -15,13 +15,13 @@
 ### Task 0.1: Containment Alarm standalone app
 
 **Files:**
-- Create: `watchman/custom_components/alice_containment_alarm/*`
+- Create: `watchman/custom_components/persona_shell_watchman/*`
 - Create: `watchman/README.md`
 - Create: `watchman/LICENSE`
 - Create: `watchman/hacs.json`
 - Test: `watchman/tests/test_containment.py`
 
-- [x] Package containment logic as `alice_containment_alarm`
+- [x] Package containment logic as `persona_shell_watchman`
 - [x] Add `alice_extension.json`, sentences, talks, services, entities
 - [x] Add README and LICENSE for separate repo extraction
 - [x] Add unit tests for state machine and PIN hashing
@@ -81,8 +81,8 @@
 ### Task 2.1: Containment media and siren outputs
 
 **Files:**
-- Modify: `watchman/custom_components/alice_containment_alarm/__init__.py`
-- Modify: `watchman/custom_components/alice_containment_alarm/containment.py`
+- Modify: `watchman/custom_components/persona_shell_watchman/__init__.py`
+- Modify: `watchman/custom_components/persona_shell_watchman/containment.py`
 - Test: `watchman/tests/test_media_outputs.py`
 
 - [ ] Play 10-second warning tone at configured volume and restore previous media player volume
@@ -93,7 +93,7 @@
 
 **Files:**
 - Modify: `custom_components/alice/conversation.py`
-- Modify: `watchman/custom_components/alice_containment_alarm/containment.py`
+- Modify: `watchman/custom_components/persona_shell_watchman/containment.py`
 - Test: `watchman/tests/test_voice_pin.py`
 
 - [ ] Start Assist listening after alarm announcement
@@ -184,7 +184,7 @@
 ```bash
 python -m pytest "watchman/tests" tests -q
 python -c "import json; json.load(open('hacs.json')); json.load(open('custom_components/alice/manifest.json'))"
-python -c "import json; json.load(open('watchman/hacs.json')); json.load(open('watchman/custom_components/alice_containment_alarm/alice_extension.json'))"
+python -c "import json; json.load(open('watchman/hacs.json')); json.load(open('watchman/custom_components/persona_shell_watchman/alice_extension.json'))"
 ```
 
 Expected result: all unit tests pass and manifest JSON files load without errors.

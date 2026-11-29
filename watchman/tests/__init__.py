@@ -1,1 +1,1 @@
-"""Tests for Alice Containment Alarm."""
+"""Tests für Watchman."""

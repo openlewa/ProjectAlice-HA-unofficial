@@ -13,10 +13,22 @@ Es darf keine Fähigkeit an eine bestimmte Persona gebunden sein. Wer ein neues 
 ## Rahmen
 
 - Die Assistentin stellt sich immer mit dem Namen der gerade aktiven Persona vor. Der Systemprompt ist eine Vorlage der Form "Du bist {persona_name}, ...". Alice ist nur das Beispiel und der Standard (Pack `redqueen`).
-- Home Assistant bleibt mit Supervisor (HA OS) auf seinem eigenen PC. Der Radxa Dragon Q6A betreibt nur LLM, STT, TTS und Vision.
+- Home Assistant bleibt mit Supervisor (HA OS) auf seinem eigenen PC. Der Radxa Dragon Q6A (12 GB) betreibt nur LLM, STT, TTS und Vision.
 - Persona Shell ist die Plattform und erscheint in Home Assistant als Gesprächsagent. Sie wird zum lokalen Ollama-Agenten mit "Befehle lokal bevorzugen".
 - Die Charaktere sind austauschbare Persona-Packs; es ist immer nur eine Persona aktiv.
 - Fällt der LLM-Rechner aus, übernimmt eine Kette ohne LLM mit Persona-Vorlagen.
+
+### Modellwahl (festgelegt)
+
+| Zweck | Modell | Hinweis |
+| --- | --- | --- |
+| Gespräch (Sprachpfad) | **Qwen2.5 1.5B** via Ollama | Hauptmodell für M1; passt in den Q6A-RAM neben STT/TTS |
+| Agenten-Modus (M5) | **Qwen2.5 3B** | Kurzer Kontext, festes Werkzeugset; kein zweites Modell nötig |
+| Feste Satzvorlagen (Fallback) | Qwen2.5 0.5B | Nur für deterministische Kurzantworten, nicht für freies Reden |
+| STT | **Whisper Small** via Wyoming | Parakeet wird nicht weiterverfolgt |
+| TTS | Piper via Wyoming | Unverändert |
+
+Nicht gewählt: Parakeet (kein Vorteil für dieses Setup), Gemma (Vorzug Qwen2.5 wegen Multilingual-Stärke und RAM-Profil).
 
 | Punkt | Festlegung |
 | --- | --- |
@@ -227,12 +239,12 @@ Quellen:
 
 ## Agenten-Modus
 
-Persona Shell bekommt einen eigenen, leichten Agenten-Modus. Er nutzt dasselbe lokale 3B-Modell wie der Sprachpfad und braucht deshalb keinen zusätzlichen RAM. Der Kontext bleibt kurz und enthält nur die Werkzeuge und Fakten, die zur aktuellen Anfrage gehören.
+Persona Shell bekommt einen eigenen, leichten Agenten-Modus. Er nutzt **Qwen2.5 3B** (nicht dasselbe Modell wie der Sprachpfad, aber auf demselben Q6A) mit kurzem Kontext, damit der RAM reicht. Der Kontext enthält nur die Werkzeuge und Fakten, die zur aktuellen Anfrage gehören.
 
 | Punkt | Festlegung |
 | --- | --- |
 | Wann | Nur wenn eine Anfrage über einfache Befehle hinausgeht; lokale Intents bleiben zuerst. |
-| Modell | Dasselbe 3B-Modell wie im Sprachpfad, kurzer Kontext, kein zweites Modell. |
+| Modell | **Qwen2.5 3B** via Ollama, kurzer Kontext, kein zweites Modell. |
 | Schritte | Höchstens zwei bis drei Schritte pro Aufgabe. |
 | Risiko | Vor Schlössern, Alarm und Herd immer nachfragen und erst nach Bestätigung handeln. |
 | Personas | Gilt für jede Persona, laut Grundregel; der Ton folgt der aktiven Persona. |
@@ -247,7 +259,7 @@ Festes Werkzeugset:
 | HA-Szenen und Automationen | Szenen starten, Automationen schalten |
 | Watchman | Watchman im Rahmen der gemeinsamen Regeln |
 
-Hermes-Agent und OpenClaw sind aus dem Plan gestrichen. Ein 3B-Modell ist für zuverlässiges Werkzeugaufrufen zu schwach, und ein Kontext von 64.000 Token würde den RAM des Q6A neben dem Sprachpfad sprengen.
+Hermes-Agent und OpenClaw sind aus dem Plan gestrichen. Qwen2.5 3B ist für einfache Werkzeugaufrufe mit kurzem Kontext ausreichend; ein langer Kontext würde den RAM des Q6A sprengen. Parakeet (STT) und Gemma werden nicht eingesetzt.
 
 ## Umfang und Meilensteine
 

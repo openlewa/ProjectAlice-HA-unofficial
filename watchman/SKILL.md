@@ -1,6 +1,6 @@
 ---
 name: watchman
-description: "Konfigurierbarer Sicherheitsmodus für Persona Shell / Home Assistant mit Grün/Gelb/Rot-Stufen, Sprach-PIN und akustischen Alarmlimits. Früher: Containment Alarm Skill."
+description: "Konfigurierbarer Sicherheitsmodus für Persona Shell / Home Assistant mit Grün/Gelb/Rot-Stufen, Sprach-PIN und akustischen Alarmlimits. HA-Domain: persona_shell_watchman. Früher: Containment Alarm Skill (alice_containment_alarm)."
 ---
 
 # Watchman
