@@ -70,13 +70,6 @@ jobs:
       - name: Verify install.sh syntax
         working-directory: installer
         run: bash -n install.sh
-      - name: Verify image_build scripts syntax
-        working-directory: installer
-        run: |
-          bash -n image_build/rpi/build-image.sh
-          bash -n image_build/rpi/sdm-plugin-persona-shell.sh
-          bash -n image_build/q6a/customize-image.sh
-          bash -n image_build/q6a/build-image.sh
       - name: Ansible syntax-check (rpi_hailo)
         working-directory: installer/ansible
         run: >

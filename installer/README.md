@@ -8,230 +8,217 @@
 
 ### Was ist das?
 
-Der **Persona Shell Installer** richtet ein lokales KI-Sprachgerät ein und
-bietet zwei Nutzungswege:
+Der **Persona Shell Installer** richtet ein lokales KI-Sprachgerät ein.
+Er bereitet das Boot-Medium für den ersten SSH-losen Start vor, wartet
+bis das Gerät erreichbar ist, und provisioniert dann den KI-Stack per Ansible.
 
-| Weg | Beschreibung |
-|---|---|
-| **Interaktive CLI** | Menügesteuertes Tool (AliceCLI-Stil) zum Remote-Einrichten oder Image-Bauen |
-| **install.sh** | Bootstrap-Skript; funktioniert auf dem Steuerungsrechner *und* direkt auf dem Gerät |
+**Unterstützte Geräte:**
+- Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H)
+- Radxa Dragon Q6A (QCS6490 / 12 GB)
 
-Das Gerät stellt danach diese Dienste bereit, die Home Assistant über das
-Wyoming-Protokoll und die Ollama-API verbindet:
+**Dienste nach der Installation:**
 
 | Dienst | Protokoll | Port |
 |---|---|---|
 | wyoming-faster-whisper | Wyoming | 10300 |
 | wyoming-piper | Wyoming | 10200 |
 | wyoming-openwakeword | Wyoming | 10400 |
-| Ollama (Qwen LLM) | HTTP REST | 11434 |
+| Ollama / hailo-ollama (Qwen LLM) | HTTP REST | 11434 |
 
-**Home Assistant** läuft auf einem separaten PC. Der Installer installiert
-kein HA auf dem KI-Gerät. `custom_components/alice` wird per HACS auf der
-HA-Seite installiert.
+Home Assistant läuft auf einem separaten PC; `custom_components/alice` wird per HACS installiert.
 
 ---
 
-### Unterstützte Boards und Beschleunigung
+### Übersicht Nutzungswege
 
-#### Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H)
+```
+1. Boot-Medium flashen  (RPi Imager / Armbian Imager + EDL)
+2. Boot-Medium vorbereiten  →  persona-installer prepare-boot
+                              oder install.sh (--boot-path / --image)
+3. Gerät starten  →  firstrun.sh / Armbian autoconfig läuft einmalig
+4. SSH erreichbar  →  Ansible provisioniert den KI-Stack
+```
 
-**Hardware:** Hailo-10H, 40 TOPS (INT4), 8 GB eigenes LPDDR4X. Offizielles
-GenAI-HAT für den Pi 5 (Markteinführung Januar 2026).
+---
 
-| Komponente | Backend | Status |
-|---|---|---|
-| **LLM** | hailo-ollama | Hailo-10H; gleiche HTTP-API wie Ollama; Qwen2.5-1.5B bei Launch. Fallback: Standard-Ollama CPU |
-| **STT (Whisper)** | hailo-apps (Whisper-Base HEF) | Hailo-10H. Whisper-Small benötigt HailoRT 5.2.0 (manuell aus Dev Zone). Fallback: wyoming-faster-whisper CPU |
-| **TTS (Piper)** | ONNX, CPU | Cortex-A76; schnell genug |
-| **Wake Word** | wyoming-openwakeword, CPU | Hailo-Wake-Word-HEF-Modelle existieren, aber noch nicht in offiziellen Wyoming-Images |
+### Boot-Medium-Vorbereitung
+
+#### Raspberry Pi OS Bookworm (Hailo-10H)
+
+**Mechanismus:** `firstrun.sh` + `cmdline.txt`-Hook + `ssh` + `userconf.txt`
+
+Raspberry Pi OS Bookworm unterstützt folgende Dateien auf der FAT32
+Boot-Partition (`bootfs`), die beim ersten Start automatisch ausgewertet werden:
+
+| Datei | Zweck |
+|---|---|
+| `ssh` | Leere Datei; aktiviert den SSH-Daemon |
+| `userconf.txt` | `benutzername:SHA-512-Hash`; erstellt den Benutzer |
+| `firstrun.sh` | Setzt Hostname, WiFi, Locale, SSH-Key; löscht sich danach selbst |
+| `cmdline.txt` | Ergänzt um `systemd.run=/boot/firmware/firstrun.sh …`; startet das Skript |
+
+**WiFi:** `wpa_supplicant.conf` funktioniert seit Bookworm **nicht mehr**.
+Bookworm nutzt NetworkManager. `firstrun.sh` schreibt beim ersten Start
+eine `.nmconnection`-Datei nach `/etc/NetworkManager/system-connections/`.
+
+**Passwort-Hash:** `openssl passwd -6` erzeugt den SHA-512-crypt-Hash für `userconf.txt`.
 
 **Quellen:**
-- raspberrypi.com – *Introducing the Raspberry Pi AI HAT+ 2* (2026-01)
-- hailo.ai Blog – *Bringing On-Device Generative AI to the Pi* (2026-02)
-- github.com/hailo-ai/hailo-apps (v2a_demo README: Whisper-Base HEF bestätigt)
-- Hailo Community Forum, März 2026 – Whisper-Small benötigt HailoRT 5.2.0
+- RPi offizielle Headless-Doku (Bookworm):
+  [raspberrypi.com/documentation/.../headless](https://www.raspberrypi.com/documentation/computers/configuration.html#headless)
+- Sara Zan Blog (Jan 2024) – firstrun.sh + NetworkManager reverse-engineered:
+  [zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config](https://www.zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config/)
+- RPi Imager Source (cmdline.txt-Hook-Mechanismus):
+  [github.com/raspberrypi/rpi-imager](https://github.com/raspberrypi/rpi-imager)
 
-#### Radxa Dragon Q6A (QCS6490, 12 GB)
+**Vorgehen:**
+1. Raspberry Pi OS Bookworm 64-bit Lite mit **Raspberry Pi Imager** auf SD-Karte flashen.
+2. SD-Karte eingebunden lassen (Boot-Partition).
+3. `persona-installer prepare-boot --board rpi_hailo --boot-path /media/user/bootfs`
+4. SD-Karte auswerfen, in Pi einsetzen, starten.
 
-**Hardware:** Qualcomm QCS6490, Hexagon v68 HTP (NPU), Adreno 643L GPU, 12 GB LPDDR5.
+#### Armbian Autoconfig (Radxa Dragon Q6A)
 
-> **Korrektur gegenüber vorheriger Version:** Die Aussage, der Q6A-NPU sei
-> auf Armbian nicht nutzbar, war **falsch**. Die Hexagon v68 HTP
-> funktioniert unter AArch64 Linux mit QAIRT SDK – von der Community
-> auf Armbian bestätigt (2025–2026).
+**Mechanismus:** `/root/.not_logged_in_yet` Preset-Datei
 
-| Komponente | Backend | Status |
-|---|---|---|
-| **LLM** | Ollama (CPU, ARM NEON) | llama.cpp hat keinen QNN-Backend; Qwen2.5-3B läuft komfortabel auf 12 GB |
-| **STT (Whisper)** | wyoming-faster-whisper CPU | QNN EP + ONNX Runtime möglich, benötigt Whisper QNN context binary |
-| **TTS (Piper)** | ONNX, CPU | schnell genug |
-| **Wake Word** | wyoming-openwakeword, CPU | — |
-| **Hexagon v68 HTP** | QAIRT SDK | Installiert und geprobt; Whisper QNN context binary optional |
-| **Adreno 643L / Vulkan** | Mesa Turnip | Installiert; Ollama GPU-Offload automatisch wenn Vulkan verfügbar |
+Armbian liest beim ersten Start die Datei `/root/.not_logged_in_yet` auf
+der rootfs-Partition (ext4) und konfiguriert Benutzer, Netzwerk, Locale
+und Hostname ohne interaktive Eingabe.
 
-**Quellen:**
-- Qualcomm QAIRT Docs – QCS6490/QCM6490 als Linux-Ziel dokumentiert: `docs.qualcomm.com/doc/80-63442-10/`
-- github.com/vladisUl/npu_runtime_armbian – QAIRT 2.42 auf Armbian, bestätigt
-- forum.radxa.com – LLM auf Q6A NPU (Dez. 2025)
-- olof-astrand.medium.com – QAIRT 2.49 auf Armbian Ubuntu 26.04 (Okt. 2026)
+| Variable | Funktion |
+|---|---|
+| `PRESET_ROOT_PASSWORD` | root-Passwort |
+| `PRESET_USER_NAME` | Benutzername |
+| `PRESET_USER_PASSWORD` | Benutzerpasswort |
+| `PRESET_HOSTNAME` | Hostname |
+| `PRESET_NET_WIFI_ENABLED` | WiFi aktivieren |
+| `PRESET_NET_WIFI_SSID` | WiFi-SSID |
+| `PRESET_NET_WIFI_KEY` | WiFi-Passwort |
+| `PRESET_NET_WIFI_COUNTRYCODE` | Ländercode (z.B. DE) |
+| `PRESET_LOCALE` | Locale (z.B. de_DE.UTF-8) |
+| `PRESET_TIMEZONE` | Zeitzone (z.B. Europe/Berlin) |
+
+Format: `VARIABLE="Wert"` (bash-ähnlich), eine Variable pro Zeile.
+
+**Quelle:** [docs.armbian.com/user-guide/autoconfig/](https://docs.armbian.com/user-guide/autoconfig/)
+
+**Q6A: rootfs zugreifen (UFS-Flash)**
+
+Der Q6A bootet von internem UFS-Flash. Die Preset-Datei muss
+**vor dem Flashen** in das Image geschrieben werden:
+
+```
+Methode A – Automatisch (benötigt root/losetup):
+  persona-installer prepare-boot --board q6a_armbian \
+    --image ~/Downloads/armbian-q6a-ufs.img
+
+Methode B – Manuell:
+  sudo losetup --partscan --find --show armbian-q6a-ufs.img
+  sudo mount /dev/loopXp2 /mnt/armbian-rootfs
+  persona-installer prepare-boot --board q6a_armbian \
+    --boot-path /mnt/armbian-rootfs
+  sudo umount /mnt/armbian-rootfs && sudo losetup -d /dev/loopX
+```
+
+Dann das modifizierte Image mit **Armbian Imager + EDL** flashen:
+- [docs.armbian.com – Writing the image](https://docs.armbian.com/getting-started/writing-the-image/)
+- [docs.radxa.com/en/dragon/q6a/other-system/armbian](https://docs.radxa.com/en/dragon/q6a/other-system/armbian)
 
 ---
 
-### Flashing-Hinweis (nicht Teil des Installers)
+### Nutzungswege
 
-#### Raspberry Pi 5
-Raspberry Pi Imager verwenden; SSH aktivieren, WLAN konfigurieren. Standard.
-
-#### Radxa Dragon Q6A (UFS-interner Speicher)
-Raspberry Pi Imager ist **nicht** geeignet. Der Q6A bootet von UFS-Flash.
-
-1. Armbian-Image für Q6A mit **`-ufs`** im Dateinamen herunterladen.
-2. Armbian Imager im **Qualcomm EDL-Modus** nutzen.
-3. Aktuelle **Radxa UEFI-Firmware** sicherstellen.
-- Anleitung: [docs.armbian.com – Writing the image](https://docs.armbian.com/getting-started/writing-the-image/)
-- Board-Doku: [docs.radxa.com/en/dragon/q6a/other-system/armbian](https://docs.radxa.com/en/dragon/q6a/other-system/armbian)
-
----
-
-### Nutzungswege / Usage paths
-
-#### Weg 1: install.sh (empfohlen / recommended)
+#### Weg 1: install.sh (empfohlen)
 
 ```bash
-# Steuerungsrechner – Remote-Einrichtung
+# Vollständiger Ablauf (Steuerungsrechner):
+./installer/install.sh \
+  --board=rpi_hailo \
+  --boot-path=/media/user/bootfs \
+  --hostname=persona-shell \
+  --password=meinpasswort \
+  --wifi-ssid="MeinNetz" --wifi-password="WLAN-Pass" \
+  --wait-host=192.168.1.50 \
+  --ollama-model=qwen2.5:1.5b
+
+# Gerät bereits erreichbar (boot prep überspringen):
 ./installer/install.sh --host=192.168.1.50 --board=rpi_hailo
 
-# Steuerungsrechner – Image bauen
-sudo ./installer/install.sh --build-image --board=rpi_hailo \
-  --image=/path/to/raspios.img --output=persona-shell-rpi.img
-
-# Direkt auf dem Gerät (Local Mode)
+# Direkt auf dem Gerät (Local Mode):
 ./installer/install.sh --mode=local
 
-# Vollständig skriptgesteuert (kein TTY)
+# Vollständig skriptgesteuert:
 ./installer/install.sh --mode=local --board=q6a_armbian \
   --ollama-model=qwen2.5:3b --non-interactive
 ```
 
-**Mode-Erkennung:** Ohne `--mode` erkennt `install.sh` die Architektur:
-- ARM-Gerät → `local`
-- x86 / andere → `control`
+**Ablauf im Control Mode (boot prep + Ansible):**
+1. `prepare-boot` → schreibt firstrun.sh / Armbian Preset
+2. Wartet auf SSH (`_wait_for_ssh`)
+3. Führt Ansible-Playbook aus
 
-**Board-Erkennung:** Im Local Mode liest das Skript `/proc/device-tree/model`;
-erkennt es "Raspberry Pi" oder "Radxa Dragon" automatisch.
+**Mode-Erkennung:** Ohne `--mode`: ARM → `local`, x86 → `control`.
+**Board-Erkennung:** Im Local Mode liest `/proc/device-tree/model`.
 
 #### Weg 2: Interaktive CLI
 
 ```bash
-cd installer/
-pip install -e .
-persona-installer
+cd installer/ && pip install -e . && persona-installer
 ```
 
-Hauptmenü:
+Neuer Menüpunkt: **Boot-Medium vorbereiten / Prepare boot media**
+
 ```
-── Netzwerk / Network ──
-  Geräte suchen / Discover devices
-  Gerät verbinden / Connect to a device
+── Boot-Medium / Boot media ──
+  Boot-Medium vorbereiten / Prepare boot media  (SSH headless)
 
 ── KI-Stack / AI Stack ──
   KI-Stack installieren / Install AI voice stack
-  KI-Stack aktualisieren / Update AI stack
-  Modelle verwalten / Manage models
-  → Flash-Image erstellen / Build flash image   ← NEU
-
-── Dienst / Service ──
-  KI-Stack Dienst (start/stop/restart)
-  Wyoming-Verbindungsinfos (für HA)
-  Gerät neu starten / Reboot device
-
-── Protokolle / Logs ──
-  Protokolle anzeigen / View logs
+  ...
 ```
 
-#### Weg 3: Ansible direkt
+#### Weg 3: CLI-Befehl prepare-boot
 
 ```bash
-cp installer/ansible/inventory.example.ini /tmp/inventory.ini
-# Inventar anpassen
-cd installer/ansible/
-ansible-playbook site.yml -i /tmp/inventory.ini --ask-become-pass
+# RPi – Boot-Partition eingebunden:
+persona-installer prepare-boot \
+  --board rpi_hailo \
+  --boot-path /media/user/bootfs \
+  --hostname persona-shell \
+  --username pi \
+  --password geheim \
+  --wifi-ssid "Heimnetz" --wifi-password "WLAN-Pass"
+
+# Armbian Q6A – .img auto-einbinden (benötigt root):
+sudo persona-installer prepare-boot \
+  --board q6a_armbian \
+  --image ~/Downloads/armbian-q6a-ufs.img \
+  --hostname persona-shell-q6a \
+  --username ubuntu \
+  --password geheim
+
+# Armbian Q6A – rootfs manuell eingebunden:
+persona-installer prepare-boot \
+  --board q6a_armbian \
+  --boot-path /mnt/armbian-rootfs \
+  --hostname persona-shell-q6a \
+  --username ubuntu --password geheim \
+  --wifi-ssid "Heimnetz" --wifi-password "WLAN-Pass" \
+  --non-interactive
 ```
 
 ---
 
-### Image-Build
+### Hardware und Beschleunigung
 
-#### Raspberry Pi OS (sdm)
+| Board | LLM | STT | Wake Word | TTS |
+|---|---|---|---|---|
+| **RPi 5 + Hailo-10H** | hailo-ollama (Hailo) | hailo-apps Whisper-Base HEF (Hailo) | CPU | CPU |
+| **Q6A (QCS6490)** | Ollama CPU (ARM NEON) | wyoming-faster-whisper CPU (QAIRT opt.) | CPU | CPU |
 
-Der Image-Build nutzt [sdm](https://github.com/gitbls/sdm) (SD card Manager)
-zum Einbacken von Paketen und Services:
-
-```bash
-# sdm einmalig installieren
-curl -L https://raw.githubusercontent.com/gitbls/sdm/master/EZsdmInstaller | bash
-
-# Image bauen (benötigt root wegen Loop-Mount)
-sudo installer/image_build/rpi/build-image.sh \
-  --image ~/Downloads/raspios-bookworm-arm64-lite.img \
-  --output persona-shell-rpi.img \
-  --wifi-ssid "MeinNetz" \
-  --wifi-password "MeinPasswort"
-```
-
-**Was ins Image eingebacken wird:**
-- hailo-all (Hailo-10H Treiber + HailoRT)
-- hailo-ollama (wenn installierbar) oder Standard-Ollama-Binary
-- Docker + Docker Compose
-- docker-compose.yml (Wyoming-Dienste)
-- First-Boot-Systemd-Service
-
-**Erst beim ersten Boot:**
-- Ollama-Modell Download (~1 GB)
-- Docker-Images für Wyoming (~300–600 MB je Dienst)
-
-#### Armbian / Radxa Dragon Q6A
-
-Für den Q6A verwendet der Installer einen Chroot-basierten Ansatz
-(kein voller Armbian Build Framework nötig):
-
-```bash
-# Benötigt: root, qemu-user-static, binfmt-support
-sudo apt install qemu-user-static binfmt-support
-
-sudo installer/image_build/q6a/build-image.sh \
-  --image ~/Downloads/armbian-q6a-bookworm-ufs.img \
-  --output persona-shell-q6a.img
-```
-
-Das Ausgabe-Image wird per **Armbian Imager + EDL** auf den Q6A geflasht
-(nicht mit dd oder RPi Imager).
+Weitere Details: siehe Ansible `group_vars/rpi_hailo.yml` und `group_vars/q6a_armbian.yml`.
 
 ---
-
-### Ansible-Struktur
-
-```
-installer/ansible/
-├── site.yml                        # Haupt-Playbook
-├── ansible.cfg
-├── inventory.example.ini
-├── inventory_localhost.ini         # Für Local Mode (install.sh --mode=local)
-├── group_vars/
-│   ├── all.yml                     # Gemeinsame Variablen
-│   ├── rpi_hailo.yml               # RPi 5 + Hailo-10H Overrides
-│   └── q6a_armbian.yml             # Q6A + QAIRT/Vulkan Overrides
-└── roles/
-    ├── common/                     # Basispakete, Zeit-Sync
-    └── voice_stack/
-        ├── tasks/
-        │   ├── main.yml            # Docker, Ollama, Wyoming Compose
-        │   ├── rpi_hailo.yml       # hailo-all, hailo-ollama, hailo-apps
-        │   └── q6a_armbian.yml     # Mesa Vulkan, QAIRT-Probe
-        └── templates/
-            └── docker-compose.yml.j2
-```
 
 ### Testen und Linting
 
@@ -245,10 +232,7 @@ ansible-playbook --syntax-check site.yml \
       whisper_model=tiny-int8 piper_voice=de_DE-thorsten-low"
 
 ansible-lint site.yml
-
-# Bash-Skripte
 bash -n install.sh
-bash -n image_build/rpi/build-image.sh
 ```
 
 ---
@@ -257,85 +241,106 @@ bash -n image_build/rpi/build-image.sh
 
 ### What is this?
 
-The **Persona Shell Installer** sets up a local AI voice device and offers two paths:
+The **Persona Shell Installer** sets up a local AI voice device.
+It prepares the boot media for headless first boot, waits for SSH
+availability, then provisions the AI stack via Ansible.
 
-| Path | Description |
+**Supported devices:**
+- Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H)
+- Radxa Dragon Q6A (QCS6490 / 12 GB)
+
+**Services after install:** wyoming-faster-whisper :10300, wyoming-piper :10200,
+wyoming-openwakeword :10400, Ollama / hailo-ollama :11434.
+
+Home Assistant runs on a separate PC; `custom_components/alice` is installed via HACS.
+
+---
+
+### Workflow overview
+
+```
+1. Flash boot media  (RPi Imager / Armbian Imager + EDL)
+2. Prepare boot media  →  persona-installer prepare-boot
+                          or install.sh (--boot-path / --image)
+3. Boot the device  →  firstrun.sh / Armbian autoconfig runs once
+4. SSH reachable  →  Ansible provisions the AI stack
+```
+
+---
+
+### Boot media preparation
+
+#### Raspberry Pi OS Bookworm (Hailo-10H)
+
+**Mechanism:** `firstrun.sh` + `cmdline.txt` hook + `ssh` + `userconf.txt`
+
+RPi OS Bookworm reads these files from the FAT32 boot partition (`bootfs`)
+at first boot:
+
+| File | Purpose |
 |---|---|
-| **Interactive CLI** | Menu-driven tool (AliceCLI style) for remote provisioning or image building |
-| **install.sh** | Bootstrap script; works on the control machine *and* directly on the device |
+| `ssh` | Empty file; enables the SSH daemon |
+| `userconf.txt` | `username:SHA-512-hash`; creates the user account |
+| `firstrun.sh` | Sets hostname, WiFi, locale, SSH key; deletes itself |
+| `cmdline.txt` | Appended with `systemd.run=/boot/firmware/firstrun.sh …` |
 
-After setup the device exposes:
+**WiFi:** `wpa_supplicant.conf` **no longer works** in Bookworm.
+Bookworm uses NetworkManager. `firstrun.sh` writes a `.nmconnection`
+file to `/etc/NetworkManager/system-connections/` on first boot.
 
-| Service | Protocol | Port |
-|---|---|---|
-| wyoming-faster-whisper | Wyoming | 10300 |
-| wyoming-piper | Wyoming | 10200 |
-| wyoming-openwakeword | Wyoming | 10400 |
-| Ollama (Qwen LLM) | HTTP REST | 11434 |
-
-**Home Assistant** runs on a separate PC. The installer does not install HA on
-the AI device. `custom_components/alice` is installed via HACS on the HA side.
-
----
-
-### Supported boards and acceleration
-
-#### Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H)
-
-**Hardware:** Hailo-10H, 40 TOPS (INT4), 8 GB dedicated LPDDR4X. Official
-GenAI HAT for Pi 5 (launched January 2026).
-
-| Component | Backend | Status |
-|---|---|---|
-| **LLM** | hailo-ollama | Hailo-10H; same HTTP API as Ollama; Qwen2.5-1.5B at launch. Fallback: standard Ollama CPU |
-| **STT (Whisper)** | hailo-apps (Whisper-Base HEF) | Hailo-10H. Whisper-Small requires HailoRT 5.2.0 (manual from Dev Zone). Fallback: wyoming-faster-whisper CPU |
-| **TTS (Piper)** | ONNX, CPU | Cortex-A76; fast enough |
-| **Wake Word** | wyoming-openwakeword, CPU | Hailo HEF wake-word models exist but not yet in official Wyoming images |
+**Password hash:** `openssl passwd -6` generates the SHA-512 crypt hash for `userconf.txt`.
 
 **Sources:**
-- raspberrypi.com – *Introducing the Raspberry Pi AI HAT+ 2* (2026-01)
-- hailo.ai Blog – *Bringing On-Device Generative AI to the Pi* (2026-02)
-- github.com/hailo-ai/hailo-apps (v2a_demo README: Whisper-Base HEF confirmed)
-- Hailo Community Forum, March 2026 – Whisper-Small needs HailoRT 5.2.0
+- RPi official headless docs (Bookworm):
+  [raspberrypi.com/documentation/.../headless](https://www.raspberrypi.com/documentation/computers/configuration.html#headless)
+- Sara Zan blog (Jan 2024) – firstrun.sh + NetworkManager reverse-engineered:
+  [zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config](https://www.zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config/)
+- RPi Imager source (cmdline.txt hook mechanism):
+  [github.com/raspberrypi/rpi-imager](https://github.com/raspberrypi/rpi-imager)
 
-#### Radxa Dragon Q6A (QCS6490, 12 GB)
+**Steps:**
+1. Flash Raspberry Pi OS Bookworm 64-bit Lite with **Raspberry Pi Imager** to SD card.
+2. Keep the SD card mounted (boot partition).
+3. `persona-installer prepare-boot --board rpi_hailo --boot-path /media/user/bootfs`
+4. Eject SD card, insert in Pi, power on.
 
-**Hardware:** Qualcomm QCS6490, Hexagon v68 HTP (NPU), Adreno 643L GPU, 12 GB LPDDR5.
+#### Armbian Autoconfig (Radxa Dragon Q6A)
 
-> **Correction from previous version:** The claim that the Q6A NPU is unusable
-> on Armbian was **incorrect**. The Hexagon v68 HTP works on AArch64 Linux
-> via QAIRT SDK — confirmed by the community on Armbian (2025–2026).
+**Mechanism:** `/root/.not_logged_in_yet` preset file
 
-| Component | Backend | Status |
-|---|---|---|
-| **LLM** | Ollama (CPU, ARM NEON) | llama.cpp has no QNN backend; Qwen2.5-3B runs comfortably on 12 GB |
-| **STT (Whisper)** | wyoming-faster-whisper CPU | QNN EP + ONNX Runtime feasible with Whisper QNN context binary |
-| **TTS (Piper)** | ONNX, CPU | fast enough |
-| **Wake Word** | wyoming-openwakeword, CPU | — |
-| **Hexagon v68 HTP** | QAIRT SDK | Installed and probed; Whisper QNN context binary optional |
-| **Adreno 643L / Vulkan** | Mesa Turnip | Installed; Ollama GPU offload automatic when Vulkan available |
+Armbian reads `/root/.not_logged_in_yet` on the rootfs partition (ext4)
+at first boot and configures user, network, locale and hostname without
+any interactive wizard.
 
-**Sources:**
-- Qualcomm QAIRT Docs – QCS6490/QCM6490 documented as Linux target: `docs.qualcomm.com/doc/80-63442-10/`
-- github.com/vladisUl/npu_runtime_armbian – QAIRT 2.42 on Armbian, confirmed
-- forum.radxa.com – LLM on Q6A NPU (Dec 2025)
-- olof-astrand.medium.com – QAIRT 2.49 on Armbian Ubuntu 26.04 (Oct 2026)
+Key `PRESET_*` variables (format: `VARIABLE="value"`):
+`PRESET_ROOT_PASSWORD`, `PRESET_USER_NAME`, `PRESET_USER_PASSWORD`,
+`PRESET_HOSTNAME`, `PRESET_NET_WIFI_ENABLED`, `PRESET_NET_WIFI_SSID`,
+`PRESET_NET_WIFI_KEY`, `PRESET_NET_WIFI_COUNTRYCODE`,
+`PRESET_LOCALE`, `PRESET_TIMEZONE`.
 
----
+**Source:** [docs.armbian.com/user-guide/autoconfig/](https://docs.armbian.com/user-guide/autoconfig/)
 
-### Flashing note (not part of the installer)
+**Q6A: accessing the rootfs (UFS flash)**
 
-#### Raspberry Pi 5
-Use Raspberry Pi Imager; enable SSH, configure Wi-Fi. Standard procedure.
+The Q6A boots from internal UFS flash. The preset file must be written
+**before flashing**:
 
-#### Radxa Dragon Q6A (internal UFS storage)
-Raspberry Pi Imager is **not suitable**. The Q6A boots from internal UFS flash.
+```bash
+# Method A – auto-mount (requires root/losetup):
+sudo persona-installer prepare-boot --board q6a_armbian \
+  --image ~/Downloads/armbian-q6a-ufs.img
 
-1. Download an Armbian image for Q6A with **`-ufs`** in the filename.
-2. Use Armbian Imager in **Qualcomm EDL mode**.
-3. Ensure current **Radxa UEFI firmware**.
-- Docs: [docs.armbian.com – Writing the image](https://docs.armbian.com/getting-started/writing-the-image/)
-- Board: [docs.radxa.com/en/dragon/q6a/other-system/armbian](https://docs.radxa.com/en/dragon/q6a/other-system/armbian)
+# Method B – manual mount:
+sudo losetup --partscan --find --show armbian-q6a-ufs.img
+sudo mount /dev/loopXp2 /mnt/armbian-rootfs
+persona-installer prepare-boot --board q6a_armbian \
+  --boot-path /mnt/armbian-rootfs
+sudo umount /mnt/armbian-rootfs && sudo losetup -d /dev/loopX
+```
+
+Then flash the modified image with **Armbian Imager + EDL**:
+- [docs.armbian.com – Writing the image](https://docs.armbian.com/getting-started/writing-the-image/)
+- [docs.radxa.com/en/dragon/q6a/other-system/armbian](https://docs.radxa.com/en/dragon/q6a/other-system/armbian)
 
 ---
 
@@ -344,93 +349,72 @@ Raspberry Pi Imager is **not suitable**. The Q6A boots from internal UFS flash.
 #### Path 1: install.sh (recommended)
 
 ```bash
-# Control machine – remote provision
+# Full flow (control machine):
+./installer/install.sh \
+  --board=rpi_hailo \
+  --boot-path=/media/user/bootfs \
+  --hostname=persona-shell \
+  --password=mypassword \
+  --wifi-ssid="MyNetwork" --wifi-password="WiFiPass" \
+  --wait-host=192.168.1.50 \
+  --ollama-model=qwen2.5:1.5b
+
+# Device already reachable (skip boot prep):
 ./installer/install.sh --host=192.168.1.50 --board=rpi_hailo
 
-# Control machine – build image
-sudo ./installer/install.sh --build-image --board=rpi_hailo \
-  --image=/path/to/raspios.img --output=persona-shell-rpi.img
-
-# Directly on the device (local mode)
+# Local mode (run on the device):
 ./installer/install.sh --mode=local
 
-# Fully non-interactive
+# Fully non-interactive:
 ./installer/install.sh --mode=local --board=q6a_armbian \
   --ollama-model=qwen2.5:3b --non-interactive
 ```
 
-**Mode detection:** Without `--mode`, `install.sh` checks the architecture:
-- ARM device → `local`
-- x86 / other → `control`
-
-**Board detection:** In local mode the script reads `/proc/device-tree/model`;
-"Raspberry Pi" or "Radxa Dragon" is detected automatically.
+**Control mode flow:** prepare-boot → wait for SSH → Ansible provision.
 
 #### Path 2: Interactive CLI
 
 ```bash
-cd installer/
-pip install -e .
-persona-installer
+cd installer/ && pip install -e . && persona-installer
 ```
 
-New main menu item: **Build flash image** builds a fully baked image offline.
+New menu: **Prepare boot media** (SSH headless).
 
-#### Path 3: Ansible directly
+#### Path 3: prepare-boot command
 
 ```bash
-cp installer/ansible/inventory.example.ini /tmp/inventory.ini
-# edit inventory.ini
-cd installer/ansible/
-ansible-playbook site.yml -i /tmp/inventory.ini --ask-become-pass
+# RPi – boot partition mounted:
+persona-installer prepare-boot \
+  --board rpi_hailo \
+  --boot-path /media/user/bootfs \
+  --hostname persona-shell \
+  --username pi --password secret \
+  --wifi-ssid "MyNet" --wifi-password "WiFiPass"
+
+# Armbian Q6A – auto-mount .img (requires root):
+sudo persona-installer prepare-boot \
+  --board q6a_armbian \
+  --image ~/Downloads/armbian-q6a-ufs.img \
+  --hostname persona-shell-q6a \
+  --username ubuntu --password secret
+
+# Non-interactive:
+persona-installer prepare-boot \
+  --board rpi_hailo --boot-path /mnt/boot \
+  --hostname persona-shell --username pi \
+  --password secret --non-interactive
 ```
 
 ---
 
-### Image build
+### Hardware and acceleration
 
-#### Raspberry Pi OS (sdm)
+See `installer/ansible/group_vars/rpi_hailo.yml` and `q6a_armbian.yml` for full details.
 
-Uses [sdm](https://github.com/gitbls/sdm) to bake packages and services into
-the image:
-
-```bash
-# Install sdm once
-curl -L https://raw.githubusercontent.com/gitbls/sdm/master/EZsdmInstaller | bash
-
-# Build image (requires root for loop-mount)
-sudo installer/image_build/rpi/build-image.sh \
-  --image ~/Downloads/raspios-bookworm-arm64-lite.img \
-  --output persona-shell-rpi.img \
-  --wifi-ssid "MyNetwork" \
-  --wifi-password "MyPassword"
-```
-
-**Baked into image:**
-- hailo-all (Hailo-10H driver + HailoRT)
-- hailo-ollama (if available) or standard Ollama binary
-- Docker + Docker Compose
-- docker-compose.yml (Wyoming services)
-- First-boot systemd service
-
-**Downloaded on first boot (too large to bake):**
-- Ollama model (~1 GB)
-- Docker images for Wyoming (~300–600 MB per service)
-
-#### Armbian / Radxa Dragon Q6A
-
-Uses a chroot-based approach (no full Armbian build framework needed):
-
-```bash
-# Requires: root, qemu-user-static, binfmt-support
-sudo apt install qemu-user-static binfmt-support
-
-sudo installer/image_build/q6a/build-image.sh \
-  --image ~/Downloads/armbian-q6a-bookworm-ufs.img \
-  --output persona-shell-q6a.img
-```
-
-The output image is flashed via **Armbian Imager + EDL** (not dd or RPi Imager).
+| Board | LLM | STT | Wake word | TTS |
+|---|---|---|---|---|
+| **RPi 5 + Hailo-10H** | hailo-ollama (Hailo) | Whisper-Base HEF (Hailo) | CPU | CPU |
+| **Q6A (QCS6490)** | Ollama CPU | wyoming-faster-whisper CPU | CPU | CPU |
 
 ---
 
@@ -446,23 +430,5 @@ ansible-playbook --syntax-check site.yml \
       whisper_model=tiny-int8 piper_voice=de_DE-thorsten-low"
 
 ansible-lint site.yml
-
 bash -n install.sh
-bash -n image_build/rpi/build-image.sh
 ```
-
----
-
-### Design notes vs. AliceCLI
-
-| AliceCLI feature | Persona Shell Installer |
-|---|---|
-| SD card flashing (balena-cli) | Not in CLI; image build scripts + sdm (RPi) / chroot (Q6A) |
-| Sound device (seeed-voicecard) | Not included — Wyoming handles audio I/O |
-| Alice satellite install | Not applicable — HA is the satellite here |
-| Bug reporting toggle | Not applicable |
-| HA container install | Removed — HA runs on a separate PC |
-| custom_components copy | Not on the AI device — deployed via HACS on HA |
-| InquirerPy menu UX | Retained |
-| SSH connectivity pre-check | Retained (paramiko) |
-| LAN device discovery | Retained (nmap / socket fallback) |

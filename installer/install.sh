@@ -4,13 +4,15 @@
 # Supports two modes:
 #
 #   CONTROL MODE (default on non-ARM, or --mode=control):
-#     Installs the persona-installer CLI on this machine, then either:
-#       a) Builds a ready-to-flash image (--build-image)
-#       b) Provisions a remote device over SSH (--host=IP)
+#     1. prepare-boot: writes headless first-boot config to boot media
+#        (RPi firstrun.sh, or Armbian /root/.not_logged_in_yet)
+#     2. wait-for-ssh: polls the device IP until SSH responds
+#     3. provision: runs Ansible voice_stack over SSH
+#     Skip steps 1–2 by passing --host=IP directly.
 #
 #   LOCAL MODE (default on ARM device, or --mode=local):
 #     Installs Ansible and runs the playbook against localhost.
-#     Intended to be run directly on the target device.
+#     Board auto-detected from /proc/device-tree/model.
 #
 # Usage:
 #   ./install.sh [options]
@@ -18,17 +20,30 @@
 # Options:
 #   --mode=control|local          Execution mode (auto-detected if omitted)
 #   --board=rpi_hailo|q6a_armbian Board type (auto-detected on the device)
-#   --host=IP                     Target IP for control-mode remote provision
-#   --build-image                 Build a flash image instead of provisioning
-#   --image=PATH                  Base OS image for image build
-#   --output=PATH                 Output image path
-#   --ollama-model=MODEL          Default: board-specific
-#   --whisper-model=MODEL         Default: tiny-int8
-#   --piper-voice=VOICE           Default: de_DE-thorsten-low
+#
+#   # Boot media preparation (control mode, without --host):
+#   --boot-path=PATH              Mounted boot/rootfs partition path
+#   --image=PATH                  Armbian .img to auto-mount (requires root)
+#   --hostname=NAME               Device hostname (default: persona-shell[-q6a])
+#   --username=NAME               SSH username (default: board-specific)
+#   --password=PASS               Login password
+#   --ssh-pubkey=KEY              SSH public key (inline)
+#   --wifi-ssid=SSID              Wi-Fi SSID
+#   --wifi-password=PASS          Wi-Fi password
+#   --wifi-country=CC             Wi-Fi country code (default: DE)
+#   --locale=LOCALE               Locale (default: de_DE.UTF-8)
+#   --timezone=TZ                 Timezone (default: Europe/Berlin)
+#   --wait-host=IP                IP/hostname to poll after boot prep
+#   --wait-timeout=SECONDS        SSH wait timeout (default: 300)
+#
+#   # Provision only (control mode, with --host):
+#   --host=IP                     Skip boot prep; provision this device directly
+#   --ollama-model=MODEL          Ollama model (default: board-specific)
+#   --whisper-model=MODEL         Whisper model (default: tiny-int8)
+#   --piper-voice=VOICE           Piper voice (default: de_DE-thorsten-low)
 #   --stack-dir=PATH              Voice stack directory on device
-#   --wifi-ssid=SSID              WiFi SSID (image build only)
-#   --wifi-password=PASS          WiFi password (image build only)
-#   --non-interactive             Skip all prompts; require all needed flags
+#
+#   --non-interactive             Fail if required args are missing
 #   --skip-install                Skip pip install (assume already installed)
 #   --help
 #
@@ -39,16 +54,24 @@ INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ── Defaults ──────────────────────────────────────────────────────────────
 MODE=""
 BOARD=""
-HOST=""
-BUILD_IMAGE=false
+BOOT_PATH=""
 IMAGE_PATH=""
-IMAGE_OUTPUT=""
+HOSTNAME_OPT=""
+USERNAME_OPT=""
+PASSWORD_OPT=""
+SSH_PUBKEY_OPT=""
+WIFI_SSID=""
+WIFI_PASSWORD=""
+WIFI_COUNTRY="DE"
+LOCALE="de_DE.UTF-8"
+TIMEZONE="Europe/Berlin"
+WAIT_HOST=""
+WAIT_TIMEOUT=300
+HOST=""
 OLLAMA_MODEL=""
 WHISPER_MODEL="tiny-int8"
 PIPER_VOICE="de_DE-thorsten-low"
 STACK_DIR=""
-WIFI_SSID=""
-WIFI_PASSWORD=""
 NON_INTERACTIVE=false
 SKIP_INSTALL=false
 
@@ -67,58 +90,52 @@ ask()  { local p="$1" d="${2:-}" a; read -rp "  $p [$d]: " a; echo "${a:-$d}"; }
 # ── Argument parsing ──────────────────────────────────────────────────────
 for arg in "$@"; do
     case "$arg" in
-        --mode=*)            MODE="${arg#*=}" ;;
-        --board=*)           BOARD="${arg#*=}" ;;
-        --host=*)            HOST="${arg#*=}" ;;
-        --build-image)       BUILD_IMAGE=true ;;
-        --image=*)           IMAGE_PATH="${arg#*=}" ;;
-        --output=*)          IMAGE_OUTPUT="${arg#*=}" ;;
-        --ollama-model=*)    OLLAMA_MODEL="${arg#*=}" ;;
-        --whisper-model=*)   WHISPER_MODEL="${arg#*=}" ;;
-        --piper-voice=*)     PIPER_VOICE="${arg#*=}" ;;
-        --stack-dir=*)       STACK_DIR="${arg#*=}" ;;
-        --wifi-ssid=*)       WIFI_SSID="${arg#*=}" ;;
-        --wifi-password=*)   WIFI_PASSWORD="${arg#*=}" ;;
-        --non-interactive)   NON_INTERACTIVE=true ;;
-        --skip-install)      SKIP_INSTALL=true ;;
+        --mode=*)           MODE="${arg#*=}" ;;
+        --board=*)          BOARD="${arg#*=}" ;;
+        --boot-path=*)      BOOT_PATH="${arg#*=}" ;;
+        --image=*)          IMAGE_PATH="${arg#*=}" ;;
+        --hostname=*)       HOSTNAME_OPT="${arg#*=}" ;;
+        --username=*)       USERNAME_OPT="${arg#*=}" ;;
+        --password=*)       PASSWORD_OPT="${arg#*=}" ;;
+        --ssh-pubkey=*)     SSH_PUBKEY_OPT="${arg#*=}" ;;
+        --wifi-ssid=*)      WIFI_SSID="${arg#*=}" ;;
+        --wifi-password=*)  WIFI_PASSWORD="${arg#*=}" ;;
+        --wifi-country=*)   WIFI_COUNTRY="${arg#*=}" ;;
+        --locale=*)         LOCALE="${arg#*=}" ;;
+        --timezone=*)       TIMEZONE="${arg#*=}" ;;
+        --wait-host=*)      WAIT_HOST="${arg#*=}" ;;
+        --wait-timeout=*)   WAIT_TIMEOUT="${arg#*=}" ;;
+        --host=*)           HOST="${arg#*=}" ;;
+        --ollama-model=*)   OLLAMA_MODEL="${arg#*=}" ;;
+        --whisper-model=*)  WHISPER_MODEL="${arg#*=}" ;;
+        --piper-voice=*)    PIPER_VOICE="${arg#*=}" ;;
+        --stack-dir=*)      STACK_DIR="${arg#*=}" ;;
+        --non-interactive)  NON_INTERACTIVE=true ;;
+        --skip-install)     SKIP_INSTALL=true ;;
         --help|-h)
             grep '^#' "$0" | sed 's/^# \?//'
-            exit 0
-            ;;
-        *)
-            die "Unknown option: $arg"
-            ;;
+            exit 0 ;;
+        *) die "Unknown option: $arg" ;;
     esac
 done
 
-# ── Mode auto-detection ───────────────────────────────────────────────────
+# ── Mode / board auto-detection ───────────────────────────────────────────
 _detect_mode() {
-    local arch; arch=$(uname -m)
-    case "$arch" in
-        aarch64|arm*) echo "local" ;;
-        *)            echo "control" ;;
+    case "$(uname -m)" in aarch64|arm*) echo "local" ;; *) echo "control" ;; esac
+}
+
+_detect_board() {
+    local model=""
+    [[ -f /proc/device-tree/model ]] && model=$(cat /proc/device-tree/model | tr -d '\0')
+    case "$model" in
+        *"Raspberry Pi"*) echo "rpi_hailo" ;;
+        *"Radxa Dragon"*|*"QCS6490"*|*"Q6A"*) echo "q6a_armbian" ;;
+        *) echo "" ;;
     esac
 }
 
 [[ -z "$MODE" ]] && MODE=$(_detect_mode)
-
-# ── Board auto-detection (local mode) ────────────────────────────────────
-_detect_board() {
-    local model=""
-    [[ -f /proc/device-tree/model ]] && model=$(cat /proc/device-tree/model | tr -d '\0')
-
-    case "$model" in
-        *"Raspberry Pi"*) echo "rpi_hailo" ;;
-        *"Radxa Dragon"*) echo "q6a_armbian" ;;
-        *"QCS6490"*)      echo "q6a_armbian" ;;
-        *"Q6A"*)          echo "q6a_armbian" ;;
-        *)                echo "" ;;
-    esac
-}
-
-if [[ -z "$BOARD" && "$MODE" == "local" ]]; then
-    BOARD=$(_detect_board)
-fi
+[[ -z "$BOARD" && "$MODE" == "local" ]] && BOARD=$(_detect_board)
 
 # ── Board defaults ────────────────────────────────────────────────────────
 _set_board_defaults() {
@@ -126,133 +143,73 @@ _set_board_defaults() {
         rpi_hailo)
             [[ -z "$OLLAMA_MODEL" ]] && OLLAMA_MODEL="qwen2.5:1.5b"
             [[ -z "$STACK_DIR"    ]] && STACK_DIR="/home/pi/persona-voice-stack"
+            [[ -z "$USERNAME_OPT" ]] && USERNAME_OPT="pi"
+            [[ -z "$HOSTNAME_OPT" ]] && HOSTNAME_OPT="persona-shell"
             ;;
         q6a_armbian)
             [[ -z "$OLLAMA_MODEL" ]] && OLLAMA_MODEL="qwen2.5:3b"
             [[ -z "$STACK_DIR"    ]] && STACK_DIR="/home/ubuntu/persona-voice-stack"
+            [[ -z "$USERNAME_OPT" ]] && USERNAME_OPT="ubuntu"
+            [[ -z "$HOSTNAME_OPT" ]] && HOSTNAME_OPT="persona-shell-q6a"
             ;;
     esac
 }
 
-# ── Python / pip check ────────────────────────────────────────────────────
+# ── Tooling checks ────────────────────────────────────────────────────────
 _check_python() {
     for py in python3 python; do
         command -v "$py" &>/dev/null && { PYTHON_CMD="$py"; return; }
     done
-    die "Python 3 not found. Install python3."
+    die "Python 3 not found."
 }
 
 _check_pip() {
     "$PYTHON_CMD" -m pip --version &>/dev/null && return
-    warn "pip not found; attempting bootstrap …"
+    warn "pip not found; bootstrapping …"
     curl -fsSL https://bootstrap.pypa.io/get-pip.py | "$PYTHON_CMD"
 }
 
-# ── Ansible check ─────────────────────────────────────────────────────────
 _check_ansible() {
     command -v ansible-playbook &>/dev/null && return
     log "Installing Ansible …"
     "$PYTHON_CMD" -m pip install --user --quiet ansible
-    # Add ~/.local/bin to PATH if needed
     export PATH="$HOME/.local/bin:$PATH"
     command -v ansible-playbook &>/dev/null || \
         die "ansible-playbook not found after install. Add ~/.local/bin to PATH."
 }
 
-# ── Install persona-installer CLI ─────────────────────────────────────────
 _install_cli() {
-    if [[ "$SKIP_INSTALL" == "true" ]]; then
-        ok "Skipping CLI install (--skip-install)."
-        return
-    fi
+    [[ "$SKIP_INSTALL" == "true" ]] && { ok "Skipping CLI install."; return; }
     log "Installing persona-installer CLI …"
     "$PYTHON_CMD" -m pip install --user --quiet -e "${INSTALLER_DIR}"
     export PATH="$HOME/.local/bin:$PATH"
 }
 
-# ── Banner ────────────────────────────────────────────────────────────────
-echo ""
-echo "  $(_cyan 'Persona Shell – AI Device Installer')"
-echo "  mode=$(_green "$MODE")  board=$(_green "${BOARD:-?}")  build-image=$(_green "$BUILD_IMAGE")"
-echo ""
-
-# ── CONTROL MODE ──────────────────────────────────────────────────────────
-if [[ "$MODE" == "control" ]]; then
-    log "Running in CONTROL mode (control-machine side)."
-
-    _check_python
-    _check_pip
-    _install_cli
-    _check_ansible
-
-    if [[ "$BUILD_IMAGE" == "true" ]]; then
-        # ── Image build sub-mode ───────────────────────────────────────────
-        log "Starting image build …"
-
-        # Board selection
-        if [[ -z "$BOARD" ]]; then
-            if [[ "$NON_INTERACTIVE" == "true" ]]; then
-                die "Board required for image build. Use --board=rpi_hailo or --board=q6a_armbian"
-            fi
-            echo ""
-            echo "  Select board:"
-            echo "    1) rpi_hailo   – Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H)"
-            echo "    2) q6a_armbian – Radxa Dragon Q6A (QCS6490)"
-            read -rp "  Choice [1]: " board_choice
-            case "${board_choice:-1}" in
-                1|rpi_hailo)   BOARD="rpi_hailo" ;;
-                2|q6a_armbian) BOARD="q6a_armbian" ;;
-                *) die "Invalid board choice." ;;
-            esac
+# ── SSH availability wait ─────────────────────────────────────────────────
+_wait_for_ssh() {
+    local host="$1" timeout="$2" elapsed=0 interval=10
+    log "Warte auf SSH auf $host (Timeout ${timeout}s) / Waiting for SSH on $host …"
+    while (( elapsed < timeout )); do
+        if nc -z -w 3 "$host" 22 2>/dev/null; then
+            ok "SSH auf / on $host erreichbar / reachable."
+            return 0
         fi
+        sleep "$interval"
+        (( elapsed += interval ))
+        log "  ${elapsed}s / ${timeout}s …"
+    done
+    die "SSH auf / on $host nicht erreichbar nach / not reachable after ${timeout}s."
+}
 
-        _set_board_defaults
+# ── Ansible provision ─────────────────────────────────────────────────────
+_run_ansible() {
+    local target_host="$1"
+    local inv_file; inv_file=$(mktemp /tmp/persona_inv_XXXXXX.ini)
+    trap "rm -f '$inv_file'" RETURN
 
-        case "$BOARD" in
-            rpi_hailo)
-                BUILD_SCRIPT="${INSTALLER_DIR}/image_build/rpi/build-image.sh"
-                ARGS=(
-                    "--ollama-model=${OLLAMA_MODEL}"
-                    "--whisper-model=${WHISPER_MODEL}"
-                    "--piper-voice=${PIPER_VOICE}"
-                )
-                [[ -n "$IMAGE_PATH"   ]] && ARGS+=("--image=${IMAGE_PATH}")
-                [[ -n "$IMAGE_OUTPUT" ]] && ARGS+=("--output=${IMAGE_OUTPUT}")
-                [[ -n "$WIFI_SSID"    ]] && ARGS+=("--wifi-ssid=${WIFI_SSID}" "--wifi-password=${WIFI_PASSWORD}")
-                [[ "$NON_INTERACTIVE" == "true" ]] && ARGS+=("--non-interactive")
-                ;;
-            q6a_armbian)
-                BUILD_SCRIPT="${INSTALLER_DIR}/image_build/q6a/build-image.sh"
-                ARGS=(
-                    "--ollama-model=${OLLAMA_MODEL}"
-                    "--whisper-model=${WHISPER_MODEL}"
-                    "--piper-voice=${PIPER_VOICE}"
-                )
-                [[ -n "$IMAGE_PATH"   ]] && ARGS+=("--image=${IMAGE_PATH}")
-                [[ -n "$IMAGE_OUTPUT" ]] && ARGS+=("--output=${IMAGE_OUTPUT}")
-                [[ "$NON_INTERACTIVE" == "true" ]] && ARGS+=("--non-interactive")
-                ;;
-            *)
-                die "Unknown board: $BOARD"
-                ;;
-        esac
-
-        log "Launching: $BUILD_SCRIPT ${ARGS[*]}"
-        exec sudo "$BUILD_SCRIPT" "${ARGS[@]}"
-
-    elif [[ -n "$HOST" ]]; then
-        # ── Remote provision sub-mode ──────────────────────────────────────
-        log "Provisioning remote device at $HOST …"
-
-        [[ -z "$BOARD" ]] && die "Board required. Use --board=rpi_hailo or --board=q6a_armbian"
-        _set_board_defaults
-
-        INV_TMP=$(mktemp /tmp/persona_inv_XXXXXX.ini)
-        cat > "$INV_TMP" <<INV
+    cat > "$inv_file" <<INV
 [persona_shell_target]
-${HOST} ansible_port=22 ansible_user=$(
-    case "$BOARD" in rpi_hailo) echo pi ;; q6a_armbian) echo ubuntu ;; *) echo pi ;; esac
-)
+${target_host} ansible_port=22 ansible_user=${USERNAME_OPT}
 
 [persona_shell_target:vars]
 board=${BOARD}
@@ -261,39 +218,169 @@ ollama_model=${OLLAMA_MODEL}
 whisper_model=${WHISPER_MODEL}
 piper_voice=${PIPER_VOICE}
 INV
-        trap "rm -f '$INV_TMP'" EXIT
-
-        log "Running ansible-playbook …"
-        ansible-playbook \
-            "${INSTALLER_DIR}/ansible/site.yml" \
-            -i "$INV_TMP" \
-            -e "board=${BOARD} stack_dir=${STACK_DIR} ollama_model=${OLLAMA_MODEL} whisper_model=${WHISPER_MODEL} piper_voice=${PIPER_VOICE}" \
-            --ask-become-pass
-
-    else
-        # ── Interactive CLI ────────────────────────────────────────────────
-        log "Launching interactive installer CLI …"
-        exec "${PYTHON_CMD}" -m persona_installer
+    if [[ -n "$PASSWORD_OPT" ]]; then
+        echo "ansible_ssh_pass=${PASSWORD_OPT}" >> "$inv_file"
     fi
+    if [[ -n "$SSH_PUBKEY_OPT" ]]; then
+        # pubkey already installed on device; use key-based auth
+        :
+    fi
+
+    log "Starte Ansible-Provisionierung / Running Ansible provisioning …"
+    ansible-playbook \
+        "${INSTALLER_DIR}/ansible/site.yml" \
+        -i "$inv_file" \
+        -e "board=${BOARD} stack_dir=${STACK_DIR} ollama_model=${OLLAMA_MODEL} \
+            whisper_model=${WHISPER_MODEL} piper_voice=${PIPER_VOICE}" \
+        --ask-become-pass
+}
+
+# ── Boot prep (non-interactive wrapper) ───────────────────────────────────
+_run_boot_prep() {
+    local bp_args=(
+        "--board=${BOARD}"
+        "--hostname=${HOSTNAME_OPT}"
+        "--username=${USERNAME_OPT}"
+        "--locale=${LOCALE}"
+        "--timezone=${TIMEZONE}"
+        "--wifi-country=${WIFI_COUNTRY}"
+        "--non-interactive"
+    )
+    [[ -n "$BOOT_PATH"     ]] && bp_args+=("--boot-path=${BOOT_PATH}")
+    [[ -n "$IMAGE_PATH"    ]] && bp_args+=("--image=${IMAGE_PATH}")
+    [[ -n "$PASSWORD_OPT"  ]] && bp_args+=("--password=${PASSWORD_OPT}")
+    [[ -n "$SSH_PUBKEY_OPT" ]] && bp_args+=("--ssh-pubkey=${SSH_PUBKEY_OPT}")
+    [[ -n "$WIFI_SSID"     ]] && bp_args+=("--wifi-ssid=${WIFI_SSID}" "--wifi-password=${WIFI_PASSWORD}")
+
+    log "Boot-Medium vorbereiten / Preparing boot media …"
+    "$PYTHON_CMD" -m persona_installer prepare-boot "${bp_args[@]}"
+}
+
+# ── Banner ────────────────────────────────────────────────────────────────
+echo ""
+echo "  $(_cyan 'Persona Shell – AI Device Installer')"
+echo "  mode=$(_green "$MODE")  board=$(_green "${BOARD:-?}")"
+echo ""
+
+# ── CONTROL MODE ──────────────────────────────────────────────────────────
+if [[ "$MODE" == "control" ]]; then
+    log "Ausführung auf Steuerungsrechner / Running in CONTROL mode."
+
+    _check_python
+    _check_pip
+    _install_cli
+    _check_ansible
+
+    if [[ -n "$HOST" ]]; then
+        # ── Provision-only sub-mode (device already reachable) ─────────────
+        [[ -z "$BOARD" ]] && die "--board required. Use --board=rpi_hailo or --board=q6a_armbian"
+        _set_board_defaults
+        ok "Gerät direkt provisionieren / Provisioning device at $HOST"
+        _run_ansible "$HOST"
+    else
+        # ── Boot-prep + wait + provision flow ─────────────────────────────
+        # Board selection
+        if [[ -z "$BOARD" ]]; then
+            if [[ "$NON_INTERACTIVE" == "true" ]]; then
+                die "--board required in --non-interactive mode."
+            fi
+            echo "  Ziel-Board / Target board:"
+            echo "    1) rpi_hailo   – Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H)"
+            echo "    2) q6a_armbian – Radxa Dragon Q6A (QCS6490)"
+            read -rp "  Auswahl / Choice [1]: " board_choice
+            case "${board_choice:-1}" in
+                1|rpi*) BOARD="rpi_hailo" ;;
+                2|q6a*) BOARD="q6a_armbian" ;;
+                *) die "Ungültige Auswahl / Invalid choice." ;;
+            esac
+        fi
+
+        _set_board_defaults
+
+        # Interactive prompts for missing values
+        if [[ "$NON_INTERACTIVE" == "false" ]]; then
+            [[ -z "$PASSWORD_OPT" && -z "$SSH_PUBKEY_OPT" ]] && \
+                PASSWORD_OPT=$(ask "Passwort / Password for ${USERNAME_OPT}" "")
+            if [[ -z "$WAIT_HOST" ]]; then
+                WAIT_HOST=$(ask "IP-Adresse des Geräts nach dem Start / Device IP after boot" "")
+            fi
+            if [[ -z "$BOOT_PATH" && -z "$IMAGE_PATH" ]]; then
+                echo ""
+                echo "  Boot-Medium vorbereiten:"
+                if [[ "$BOARD" == "rpi_hailo" ]]; then
+                    echo "  SD-Karte flashen, dann Boot-Partition einbinden und Pfad eingeben."
+                    BOOT_PATH=$(ask "Pfad zur eingebundenen Boot-Partition / boot partition path" "/mnt/rpi-boot")
+                else
+                    echo "  Pfad zur eingebundenen rootfs-Partition (oder .img-Datei)."
+                    IMG_OR_MOUNT=$(ask "Rootfs-Pfad oder .img / rootfs path or .img" "")
+                    if [[ "$IMG_OR_MOUNT" == *.img ]]; then
+                        IMAGE_PATH="$IMG_OR_MOUNT"
+                    else
+                        BOOT_PATH="$IMG_OR_MOUNT"
+                    fi
+                fi
+            fi
+        fi
+
+        # Validate
+        [[ -z "$PASSWORD_OPT" && -z "$SSH_PUBKEY_OPT" ]] && \
+            die "Passwort oder SSH-Key erforderlich / Password or SSH key required."
+        [[ -z "$BOOT_PATH" && -z "$IMAGE_PATH" ]] && \
+            die "Boot-Pfad oder Image-Pfad erforderlich / boot-path or image required."
+
+        # Step 1: Boot media preparation
+        _run_boot_prep
+
+        # Step 2: Eject / flash instruction
+        echo ""
+        ok "Boot-Medium vorbereitet / Boot media prepared."
+        if [[ "$BOARD" == "rpi_hailo" ]]; then
+            echo "  SD-Karte sicher auswerfen und in den Pi einsetzen, dann starten."
+            echo "  Safely eject the SD card, insert into Pi, power on."
+        else
+            echo "  Image mit Armbian Imager im EDL-Modus auf den Q6A flashen, dann starten."
+            echo "  Flash the image with Armbian Imager (EDL mode) onto Q6A, power on."
+        fi
+        echo ""
+
+        # Step 3: Wait for SSH
+        if [[ -n "$WAIT_HOST" ]]; then
+            if [[ "$NON_INTERACTIVE" == "false" ]]; then
+                read -rp "  Enter drücken, wenn das Gerät startet / Press Enter when device is booting: " _
+            fi
+            _wait_for_ssh "$WAIT_HOST" "$WAIT_TIMEOUT"
+            TARGET_HOST="$WAIT_HOST"
+        else
+            if [[ "$NON_INTERACTIVE" == "false" ]]; then
+                read -rp "  Warte auf Start, dann IP eingeben / Wait for boot, then enter device IP: " TARGET_HOST
+            else
+                die "--wait-host required in --non-interactive mode."
+            fi
+        fi
+
+        # Step 4: Provision via Ansible
+        _run_ansible "$TARGET_HOST"
+    fi
+
+    ok "Fertig / Done!"
 fi
 
 # ── LOCAL MODE ────────────────────────────────────────────────────────────
 if [[ "$MODE" == "local" ]]; then
-    log "Running in LOCAL mode (on-device)."
+    log "Ausführung auf dem Gerät / Running in LOCAL mode."
 
     _check_python
     _check_pip
     _check_ansible
 
-    # Board selection (interactive if not detected/specified)
     if [[ -z "$BOARD" ]]; then
         if [[ "$NON_INTERACTIVE" == "true" ]]; then
-            die "Board required. Use --board=rpi_hailo or --board=q6a_armbian"
+            die "--board required. Use --board=rpi_hailo or --board=q6a_armbian"
         fi
-        warn "Board not auto-detected from /proc/device-tree/model."
+        warn "Board nicht automatisch erkannt / Board not auto-detected."
         echo "  1) rpi_hailo   – Raspberry Pi 5 + AI HAT+ 2"
         echo "  2) q6a_armbian – Radxa Dragon Q6A"
-        read -rp "  Select board [1]: " board_choice
+        read -rp "  Auswahl / Select board [1]: " board_choice
         case "${board_choice:-1}" in
             1|rpi*) BOARD="rpi_hailo" ;;
             2|q6a*) BOARD="q6a_armbian" ;;
@@ -304,26 +391,26 @@ if [[ "$MODE" == "local" ]]; then
     _set_board_defaults
     ok "Board: $BOARD | Ollama: $OLLAMA_MODEL | Whisper: $WHISPER_MODEL"
 
-    # Write local inventory
+    # Update localhost inventory
     LOCAL_INV="${INSTALLER_DIR}/ansible/inventory_localhost.ini"
-    # Update the board/model vars in the localhost inventory
     sed -i "s/^board=.*/board=${BOARD}/" "$LOCAL_INV"
     sed -i "s|^stack_dir=.*|stack_dir=${STACK_DIR}|" "$LOCAL_INV"
     sed -i "s/^ollama_model=.*/ollama_model=${OLLAMA_MODEL}/" "$LOCAL_INV"
     sed -i "s/^whisper_model=.*/whisper_model=${WHISPER_MODEL}/" "$LOCAL_INV"
     sed -i "s/^piper_voice=.*/piper_voice=${PIPER_VOICE}/" "$LOCAL_INV"
 
-    log "Running ansible-playbook locally (Ansible connection=local) …"
+    log "Starte Ansible lokal / Running Ansible locally …"
     ansible-playbook \
         "${INSTALLER_DIR}/ansible/site.yml" \
         -i "$LOCAL_INV" \
-        -e "board=${BOARD} stack_dir=${STACK_DIR} ollama_model=${OLLAMA_MODEL} whisper_model=${WHISPER_MODEL} piper_voice=${PIPER_VOICE}" \
+        -e "board=${BOARD} stack_dir=${STACK_DIR} ollama_model=${OLLAMA_MODEL} \
+            whisper_model=${WHISPER_MODEL} piper_voice=${PIPER_VOICE}" \
         --become
 
-    ok "Local provisioning complete!"
-    echo ""
-    echo "  Wyoming connection info for Home Assistant:"
+    ok "Lokale Einrichtung abgeschlossen / Local provisioning complete!"
     LOCAL_IP=$(hostname -I | awk '{print $1}')
+    echo ""
+    echo "  Wyoming-Verbindungsinfos für Home Assistant / Wyoming info for HA:"
     echo "    STT  (Faster Whisper): ${LOCAL_IP}:10300"
     echo "    TTS  (Piper):          ${LOCAL_IP}:10200"
     echo "    Wake (openWakeWord):   ${LOCAL_IP}:10400"
