@@ -1,4 +1,4 @@
-"""Log viewer menu."""
+"""Log viewer for the AI voice stack services."""
 from __future__ import annotations
 
 import click
@@ -10,13 +10,11 @@ from persona_installer.state import Session
 from persona_installer.utils import abort_if_not_connected, print_info
 
 
-def _stream_logs(session: Session, cmd: str) -> None:
-    runner = AnsibleRunner(session)
-    runner.run_adhoc("ansible.builtin.shell", cmd)
+_COMPOSE_CMD = "docker compose -f {stack_dir}/docker-compose.yml"
 
 
 def menu_logs(session: Session) -> None:
-    """Choose log source and display the last N lines."""
+    """Choose a service and stream its last N log lines."""
     click.clear()
     click.secho("  Protokolle / Logs", bold=True)
 
@@ -24,11 +22,14 @@ def menu_logs(session: Session) -> None:
         return
 
     source = inquirer.select(
-        message="Protokollquelle / Log source:",
+        message="Dienst / Service:",
         choices=[
-            Choice(value="ha",     name="Home Assistant (Docker Logs)"),
-            Choice(value="system", name="System (journalctl)"),
-            Choice(value=None,     name="Zurück / Back"),
+            Choice(value="whisper",     name="wyoming-faster-whisper  (STT)"),
+            Choice(value="piper",       name="wyoming-piper            (TTS)"),
+            Choice(value="openwakeword",name="wyoming-openwakeword     (Wake Word)"),
+            Choice(value="ollama",      name="Ollama                   (LLM)"),
+            Choice(value="system",      name="System (journalctl)"),
+            Choice(value=None,          name="Zurück / Back"),
         ],
     ).execute()
 
@@ -43,12 +44,16 @@ def menu_logs(session: Session) -> None:
     ).execute()
     lines = int(lines_str)
 
-    if source == "ha":
-        cmd = f"docker logs homeassistant --tail {lines}"
-    else:
+    if source == "system":
         cmd = f"journalctl -n {lines} --no-pager"
+    elif source == "ollama":
+        cmd = f"journalctl -u ollama -n {lines} --no-pager"
+    else:
+        compose = _COMPOSE_CMD.format(stack_dir=session.stack_dir)
+        cmd = f"{compose} logs {source} --tail {lines}"
 
     print_info("Hole Protokolle … / Fetching logs …")
-    _stream_logs(session, cmd)
+    runner = AnsibleRunner(session)
+    runner.run_adhoc("ansible.builtin.shell", cmd)
 
     click.pause("  [Enter]")

@@ -1,5 +1,4 @@
 """Tests for AnsibleRunner – inventory generation and command building."""
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -16,126 +15,129 @@ def session_rpi():
         user="pi",
         password="raspberry",
         connected=True,
-        target_os="rpi_os",
-        ha_config_dir="/home/pi/homeassistant",
-        ha_version="stable",
-        initial_persona="redqueen",
-        install_containment_skill=True,
+        board="rpi_hailo",
+        stack_dir="/home/pi/persona-voice-stack",
+        ollama_model="qwen2.5:1.5b",
+        whisper_model="tiny-int8",
+        piper_voice="de_DE-thorsten-low",
+        install_ollama=True,
+        install_whisper=True,
+        install_piper=True,
+        install_openwakeword=True,
     )
 
 
 @pytest.fixture()
-def session_armbian():
+def session_q6a():
     return Session(
         host="10.0.0.5",
         port=2222,
         user="ubuntu",
         key_path="/home/user/.ssh/id_ed25519",
         connected=True,
-        target_os="armbian",
-        ha_config_dir="/home/ubuntu/homeassistant",
-        ha_version="beta",
-        initial_persona="takoma",
-        install_containment_skill=False,
+        board="q6a_armbian",
+        stack_dir="/home/ubuntu/persona-voice-stack",
+        ollama_model="qwen2.5:3b",
+        whisper_model="base-int8",
+        piper_voice="de_DE-eva_k-x_low",
+        install_ollama=True,
+        install_whisper=True,
+        install_piper=False,
+        install_openwakeword=False,
     )
 
 
 class TestInventoryGeneration:
     def test_rpi_host_line(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        inv = runner.build_inventory()
+        inv = AnsibleRunner(session_rpi).build_inventory()
         assert "192.168.1.50 ansible_port=22 ansible_user=pi" in inv
 
-    def test_rpi_target_os_var(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        inv = runner.build_inventory()
-        assert "target_os=rpi_os" in inv
+    def test_rpi_board_var(self, session_rpi: Session):
+        inv = AnsibleRunner(session_rpi).build_inventory()
+        assert "board=rpi_hailo" in inv
 
-    def test_rpi_ha_config_dir(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        inv = runner.build_inventory()
-        assert "ha_config_dir=/home/pi/homeassistant" in inv
+    def test_rpi_stack_dir(self, session_rpi: Session):
+        inv = AnsibleRunner(session_rpi).build_inventory()
+        assert "stack_dir=/home/pi/persona-voice-stack" in inv
+
+    def test_rpi_ollama_model(self, session_rpi: Session):
+        inv = AnsibleRunner(session_rpi).build_inventory()
+        assert "ollama_model=qwen2.5:1.5b" in inv
+
+    def test_rpi_whisper_model(self, session_rpi: Session):
+        inv = AnsibleRunner(session_rpi).build_inventory()
+        assert "whisper_model=tiny-int8" in inv
+
+    def test_rpi_piper_voice(self, session_rpi: Session):
+        inv = AnsibleRunner(session_rpi).build_inventory()
+        assert "piper_voice=de_DE-thorsten-low" in inv
 
     def test_rpi_password_in_inv(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        inv = runner.build_inventory()
+        inv = AnsibleRunner(session_rpi).build_inventory()
         assert "ansible_ssh_pass=raspberry" in inv
 
-    def test_armbian_host_line(self, session_armbian: Session):
-        runner = AnsibleRunner(session_armbian)
-        inv = runner.build_inventory()
+    def test_q6a_host_line(self, session_q6a: Session):
+        inv = AnsibleRunner(session_q6a).build_inventory()
         assert "10.0.0.5 ansible_port=2222 ansible_user=ubuntu" in inv
 
-    def test_armbian_target_os_var(self, session_armbian: Session):
-        runner = AnsibleRunner(session_armbian)
-        inv = runner.build_inventory()
-        assert "target_os=armbian" in inv
+    def test_q6a_board_var(self, session_q6a: Session):
+        inv = AnsibleRunner(session_q6a).build_inventory()
+        assert "board=q6a_armbian" in inv
 
-    def test_armbian_key_path_in_inv(self, session_armbian: Session):
-        runner = AnsibleRunner(session_armbian)
-        inv = runner.build_inventory()
+    def test_q6a_key_path(self, session_q6a: Session):
+        inv = AnsibleRunner(session_q6a).build_inventory()
         assert "ansible_ssh_private_key_file=/home/user/.ssh/id_ed25519" in inv
 
-    def test_containment_skill_false(self, session_armbian: Session):
-        runner = AnsibleRunner(session_armbian)
-        inv = runner.build_inventory()
-        assert "install_containment_skill=false" in inv
+    def test_service_flags_false(self, session_q6a: Session):
+        inv = AnsibleRunner(session_q6a).build_inventory()
+        assert "install_piper=false" in inv
+        assert "install_openwakeword=false" in inv
 
-    def test_containment_skill_true(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        inv = runner.build_inventory()
-        assert "install_containment_skill=true" in inv
+    def test_service_flags_true(self, session_rpi: Session):
+        inv = AnsibleRunner(session_rpi).build_inventory()
+        assert "install_ollama=true" in inv
+        assert "install_whisper=true" in inv
 
-    def test_initial_persona(self, session_armbian: Session):
-        runner = AnsibleRunner(session_armbian)
-        inv = runner.build_inventory()
-        assert "initial_persona=takoma" in inv
-
-    def test_inventory_group_header(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        inv = runner.build_inventory()
+    def test_inventory_group_headers(self, session_rpi: Session):
+        inv = AnsibleRunner(session_rpi).build_inventory()
         assert "[persona_shell_target]" in inv
         assert "[persona_shell_target:vars]" in inv
 
-    def test_write_inventory_creates_file(self, session_rpi: Session, tmp_path: Path):
-        runner = AnsibleRunner(session_rpi, ansible_dir=tmp_path)
-        inv_path = runner._write_inventory()
-        try:
-            assert inv_path.exists()
-            content = inv_path.read_text()
-            assert "192.168.1.50" in content
-        finally:
-            inv_path.unlink(missing_ok=True)
-
-    def test_write_inventory_cleaned_up(self, session_rpi: Session, tmp_path: Path):
-        """After _write_inventory the caller owns cleanup; test it's a real temp file."""
+    def test_write_inventory_file(self, session_rpi: Session, tmp_path: Path):
         runner = AnsibleRunner(session_rpi, ansible_dir=tmp_path)
         path = runner._write_inventory()
-        assert path.suffix == ".ini"
+        try:
+            assert path.exists()
+            assert "192.168.1.50" in path.read_text()
+        finally:
+            path.unlink(missing_ok=True)
+
+    def test_write_inventory_tmp_prefix(self, session_rpi: Session, tmp_path: Path):
+        runner = AnsibleRunner(session_rpi, ansible_dir=tmp_path)
+        path = runner._write_inventory()
         assert path.name.startswith("persona_installer_inv_")
         path.unlink(missing_ok=True)
 
+    def test_no_board_defaults_to_rpi_hailo(self):
+        s = Session(host="1.2.3.4", connected=True)
+        inv = AnsibleRunner(s).build_inventory()
+        assert "board=rpi_hailo" in inv
 
-class TestExtraVarsArgs:
-    def test_extra_vars_contains_os(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        args = runner._extra_vars_args()
-        joined = " ".join(args)
-        assert "target_os=rpi_os" in joined
 
-    def test_extra_vars_contains_persona(self, session_armbian: Session):
-        runner = AnsibleRunner(session_armbian)
-        args = runner._extra_vars_args()
-        joined = " ".join(args)
-        assert "initial_persona=takoma" in joined
+class TestEvarsArgs:
+    def test_evars_contains_board(self, session_rpi: Session):
+        args = AnsibleRunner(session_rpi)._evars_args()
+        assert "board=rpi_hailo" in " ".join(args)
 
-    def test_extra_vars_flag(self, session_rpi: Session):
-        runner = AnsibleRunner(session_rpi)
-        args = runner._extra_vars_args()
+    def test_evars_contains_model(self, session_q6a: Session):
+        args = AnsibleRunner(session_q6a)._evars_args()
+        assert "ollama_model=qwen2.5:3b" in " ".join(args)
+
+    def test_evars_flag(self, session_rpi: Session):
+        args = AnsibleRunner(session_rpi)._evars_args()
         assert args[0] == "-e"
 
-    def test_no_target_os_defaults_to_rpi(self):
+    def test_evars_no_board_defaults(self):
         s = Session(host="1.2.3.4", connected=True)
-        runner = AnsibleRunner(s)
-        args = runner._extra_vars_args()
-        assert "target_os=rpi_os" in " ".join(args)
+        args = AnsibleRunner(s)._evars_args()
+        assert "board=rpi_hailo" in " ".join(args)

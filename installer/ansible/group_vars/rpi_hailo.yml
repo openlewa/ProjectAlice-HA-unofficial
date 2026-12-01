@@ -1,0 +1,30 @@
+---
+# Raspberry Pi 5 + AI HAT (Hailo-8L) – Raspberry Pi OS (Bookworm 64-bit)
+#
+# Acceleration notes:
+#   - Hailo-8L (13 TOPS): installed via hailo-all apt package.
+#     Wake word via Wyoming-openWakeWord uses CPU today; Hailo integration
+#     is planned but not yet merged into the official Wyoming image.
+#   - LLM/STT/TTS: CPU (Cortex-A76), sufficient for 3B models + small Whisper.
+#   - Future: hailo-rpi5-examples show Hailo vision/pose pipelines; audio
+#     path to be added when upstream Wyoming gains Hailo support.
+
+ansible_user: "pi"
+
+# Docker install
+docker_install_method: "convenience_script"
+docker_group: "docker"
+
+# Hailo
+install_hailo: true
+
+# Default stack directory
+stack_dir: "/home/pi/persona-voice-stack"
+
+# Recommended models for the RPi 5 (conservative RAM use)
+ollama_model: "qwen2.5:1.5b"
+whisper_model: "tiny-int8"
+piper_voice: "de_DE-thorsten-low"
+
+# Ollama: CPU on RPi (ARM NEON); no GPU offload needed for 1.5B model
+ollama_gpu_flag: ""

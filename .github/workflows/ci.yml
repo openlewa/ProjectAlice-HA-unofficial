@@ -67,12 +67,18 @@ jobs:
       - name: Run installer tests
         working-directory: installer
         run: python -m pytest tests -q
-      - name: Ansible syntax-check
+      - name: Ansible syntax-check (rpi_hailo)
         working-directory: installer/ansible
         run: >
           ansible-playbook --syntax-check site.yml
-          -e "target_os=rpi_os ha_config_dir=/tmp/ha ha_version=stable
-          initial_persona=redqueen install_containment_skill=true"
+          -e "board=rpi_hailo stack_dir=/tmp/voice ollama_model=qwen2.5:1.5b
+          whisper_model=tiny-int8 piper_voice=de_DE-thorsten-low"
+      - name: Ansible syntax-check (q6a_armbian)
+        working-directory: installer/ansible
+        run: >
+          ansible-playbook --syntax-check site.yml
+          -e "board=q6a_armbian stack_dir=/tmp/voice ollama_model=qwen2.5:3b
+          whisper_model=base-int8 piper_voice=de_DE-thorsten-low"
       - name: Install ansible-lint
         run: pip install ansible-lint
       - name: Run ansible-lint

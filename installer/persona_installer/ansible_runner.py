@@ -2,71 +2,60 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import Optional
 
-import click
-
 from persona_installer.state import Session
-from persona_installer.utils import print_error, print_info, print_warn
+from persona_installer.utils import print_error, print_info
 
 
-# Resolve the ansible/ directory relative to this package
 _PKG_DIR = Path(__file__).parent
 _ANSIBLE_DIR = _PKG_DIR.parent / "ansible"
 
 
 class AnsibleRunner:
-    """Build and run ``ansible-playbook`` commands from a Session object."""
+    """Build and run ``ansible-playbook`` commands from a Session."""
 
     def __init__(self, session: Session, ansible_dir: Optional[Path] = None) -> None:
         self.session = session
         self.ansible_dir = ansible_dir or _ANSIBLE_DIR
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
+    # ── Public API ────────────────────────────────────────────────────────
 
     def syntax_check(self) -> int:
-        """Run ``ansible-playbook --syntax-check`` and return the exit code."""
-        cmd = self._base_cmd(["--syntax-check"])
+        """Run ``ansible-playbook --syntax-check``."""
+        cmd = self._base_cmd(self._evars_args())
+        cmd.append("--syntax-check")
         return self._run(cmd, inventory=None)
 
     def run_install(self) -> int:
-        """Run the full site.yml install playbook."""
-        inventory_path = self._write_inventory()
-        cmd = self._base_cmd(
-            self._extra_vars_args() + ["--ask-become-pass"]
-        )
-        return self._run(cmd, inventory=inventory_path)
+        """Full install: common + voice_stack."""
+        inventory = self._write_inventory()
+        cmd = self._base_cmd(self._evars_args()) + ["--tags", "full", "--ask-become-pass"]
+        return self._run(cmd, inventory=inventory)
 
     def run_update(self) -> int:
-        """Run site.yml with the ``update`` tag only."""
-        inventory_path = self._write_inventory()
-        cmd = self._base_cmd(
-            self._extra_vars_args() + ["--tags", "update", "--ask-become-pass"]
-        )
-        return self._run(cmd, inventory=inventory_path)
+        """Update: re-pull Ollama model + restart Wyoming containers."""
+        inventory = self._write_inventory()
+        cmd = self._base_cmd(self._evars_args()) + ["--tags", "update", "--ask-become-pass"]
+        return self._run(cmd, inventory=inventory)
 
     def run_adhoc(self, module: str, args: str) -> int:
         """Run an ad-hoc ansible command against the host."""
-        inventory_path = self._write_inventory()
+        inventory = self._write_inventory()
+        binary = shutil.which("ansible") or "ansible"
         cmd = [
-            "ansible",
-            "persona_shell_target",
-            "-i", str(inventory_path),
+            binary, "persona_shell_target",
+            "-i", str(inventory),
             "-m", module,
             "-a", args,
         ]
-        cmd.extend(self._connection_flags())
-        return self._run(cmd, inventory=None)
+        return self._run(cmd, inventory=None, cleanup_path=inventory)
 
-    # ------------------------------------------------------------------
-    # Inventory generation
-    # ------------------------------------------------------------------
+    # ── Inventory ─────────────────────────────────────────────────────────
 
     def build_inventory(self) -> str:
         """Return the INI inventory string for the current session."""
@@ -75,12 +64,16 @@ class AnsibleRunner:
             "[persona_shell_target]",
             f"{s.host} ansible_port={s.port} ansible_user={s.user}",
             "",
-            f"[persona_shell_target:vars]",
-            f"target_os={s.target_os or 'rpi_os'}",
-            f"ha_config_dir={s.ha_config_dir}",
-            f"ha_version={s.ha_version}",
-            f"initial_persona={s.initial_persona}",
-            f"install_containment_skill={'true' if s.install_containment_skill else 'false'}",
+            "[persona_shell_target:vars]",
+            f"board={s.board or 'rpi_hailo'}",
+            f"stack_dir={s.stack_dir}",
+            f"ollama_model={s.ollama_model}",
+            f"whisper_model={s.whisper_model}",
+            f"piper_voice={s.piper_voice}",
+            f"install_ollama={'true' if s.install_ollama else 'false'}",
+            f"install_whisper={'true' if s.install_whisper else 'false'}",
+            f"install_piper={'true' if s.install_piper else 'false'}",
+            f"install_openwakeword={'true' if s.install_openwakeword else 'false'}",
         ]
         if s.password:
             lines.append(f"ansible_ssh_pass={s.password}")
@@ -89,7 +82,6 @@ class AnsibleRunner:
         return "\n".join(lines) + "\n"
 
     def _write_inventory(self) -> Path:
-        """Write a temporary inventory file and return its path."""
         content = self.build_inventory()
         tmp = tempfile.NamedTemporaryFile(
             mode="w",
@@ -102,45 +94,34 @@ class AnsibleRunner:
         tmp.close()
         return Path(tmp.name)
 
-    # ------------------------------------------------------------------
-    # Command helpers
-    # ------------------------------------------------------------------
+    # ── Helpers ───────────────────────────────────────────────────────────
 
     def _base_cmd(self, extra: list[str]) -> list[str]:
         playbook = str(self.ansible_dir / "site.yml")
-        cmd = [sys.executable, "-m", "ansible", playbook]
-        # Prefer the real ansible-playbook binary if it exists
-        import shutil
-        binary = shutil.which("ansible-playbook")
-        if binary:
-            cmd = [binary, playbook]
-        return cmd + extra
+        binary = shutil.which("ansible-playbook") or "ansible-playbook"
+        return [binary, playbook] + extra
 
-    def _connection_flags(self) -> list[str]:
-        flags = []
+    def _evars_args(self) -> list[str]:
         s = self.session
-        if s.key_path:
-            flags += ["--private-key", s.key_path]
-        if s.password:
-            flags += ["-e", f"ansible_ssh_pass={s.password}"]
-        return flags
-
-    def _extra_vars_args(self) -> list[str]:
-        s = self.session
-        evars = (
-            f"target_os={s.target_os or 'rpi_os'} "
-            f"ha_config_dir={s.ha_config_dir} "
-            f"ha_version={s.ha_version} "
-            f"initial_persona={s.initial_persona} "
-            f"install_containment_skill={'true' if s.install_containment_skill else 'false'}"
-        )
+        evars = " ".join([
+            f"board={s.board or 'rpi_hailo'}",
+            f"stack_dir={s.stack_dir}",
+            f"ollama_model={s.ollama_model}",
+            f"whisper_model={s.whisper_model}",
+            f"piper_voice={s.piper_voice}",
+            f"install_ollama={'true' if s.install_ollama else 'false'}",
+            f"install_whisper={'true' if s.install_whisper else 'false'}",
+            f"install_piper={'true' if s.install_piper else 'false'}",
+            f"install_openwakeword={'true' if s.install_openwakeword else 'false'}",
+        ])
         return ["-e", evars]
 
-    def _run(self, cmd: list[str], inventory: Optional[Path]) -> int:
-        """Execute *cmd*, optionally injecting the inventory flag, stream output."""
+    def _run(self, cmd: list[str], inventory: Optional[Path],
+             cleanup_path: Optional[Path] = None) -> int:
         full_cmd = list(cmd)
         if inventory:
-            full_cmd[1:1] = ["-i", str(inventory)]  # insert after binary
+            # Insert -i after the binary+playbook (positions 0 and 1)
+            full_cmd[2:2] = ["-i", str(inventory)]
 
         print_info("Führe aus / Running: " + " ".join(full_cmd))
         try:
@@ -154,5 +135,6 @@ class AnsibleRunner:
             print_error("ansible-playbook nicht gefunden / not found. Install Ansible.")
             return 127
         finally:
-            if inventory and inventory.exists():
-                inventory.unlink(missing_ok=True)
+            for p in [inventory, cleanup_path]:
+                if p and p.exists():
+                    p.unlink(missing_ok=True)

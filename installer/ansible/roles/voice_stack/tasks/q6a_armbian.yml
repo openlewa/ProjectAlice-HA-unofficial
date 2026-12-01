@@ -1,0 +1,49 @@
+---
+# Radxa Dragon Q6A (QCS6490) + Armbian pre-steps
+#
+# NPU note: The Hexagon 696 NPU requires the Qualcomm QNN SDK, which is
+# only available on Windows/Android targets today.  It is NOT usable on a
+# plain Armbian/Linux environment.  This role therefore does not attempt
+# NPU setup.
+#
+# GPU (Vulkan via Mesa Turnip): The Adreno 643 is supported by the open-
+# source Mesa Turnip driver (mesa-vulkan-drivers).  When Vulkan enumeration
+# succeeds, llama.cpp / Ollama will use it automatically.  If not, it falls
+# back to ARM NEON CPU (still fast for 3B models on the 4× Kryo Gold A78).
+
+- name: "Mesa-Vulkan-Treiber installieren / Install Mesa Vulkan drivers"
+  ansible.builtin.apt:
+    name:
+      - mesa-vulkan-drivers
+      - vulkan-tools
+      - libvulkan1
+    state: present
+  when: install_mesa_vulkan | default(false) | bool
+
+- name: "Vulkan-Gerät prüfen / Probe Vulkan device"
+  ansible.builtin.command: vulkaninfo --summary
+  register: vulkan_info
+  changed_when: false
+  failed_when: false
+  when: install_mesa_vulkan | default(false) | bool
+
+- name: "Vulkan-Erkennungsergebnis anzeigen / Show Vulkan detection result"
+  ansible.builtin.debug:
+    msg: >-
+      {% if vulkan_info.rc == 0 and 'Adreno' in vulkan_info.stdout %}
+      Vulkan-Geraet erkannt (Adreno). Ollama wird GPU-Beschleunigung
+      verwenden, sobald llama.cpp das Vulkan-Backend unterstuetzt.
+      Vulkan device detected (Adreno). Ollama will use GPU when the
+      llama.cpp Vulkan backend is active.
+      {% else %}
+      Kein Vulkan-Geraet erkannt; CPU-Fallback (ARM NEON) wird verwendet.
+      No Vulkan device detected; using CPU fallback (ARM NEON).
+      {% endif %}
+  when: install_mesa_vulkan | default(false) | bool
+
+- name: "Armbian-Config-Hinweis / Armbian config note"
+  ansible.builtin.debug:
+    msg: >
+      Fuer Hardware-Overlays (I2C, SPI, UART, UFS-Einstellungen) bitte
+      armbian-config manuell ausfuehren / For hardware overlays please run
+      armbian-config manually: sudo armbian-config

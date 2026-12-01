@@ -17,8 +17,3 @@
     enabled: true
     state: started
   failed_when: false
-
-- name: "Swap deaktivieren (empfohlen fuer HA) / Disable swap"
-  ansible.builtin.command: swapoff -a
-  changed_when: false
-  failed_when: false

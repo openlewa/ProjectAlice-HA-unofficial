@@ -1,9 +1,14 @@
 """
-Persona Shell Installer – interactive menu-driven CLI.
+Persona Shell – AI Device Installer CLI.
+
+Installs and manages the local AI voice stack (Ollama/Qwen, Whisper, Piper,
+openWakeWord) on a Raspberry Pi 5 + AI HAT or Radxa Dragon Q6A.
+Home Assistant runs separately and connects to this device via Wyoming.
 
 Usage:
-    persona-installer          # from installed package
+    persona-installer           # interactive menu
     python -m persona_installer
+    persona-installer check     # ansible-playbook --syntax-check
 """
 from __future__ import annotations
 
@@ -15,19 +20,23 @@ from InquirerPy.base.control import Choice
 from InquirerPy.separator import Separator
 
 from persona_installer import __version__
-from persona_installer.menus.install import menu_install, menu_update
+from persona_installer.menus.install import (
+    menu_install,
+    menu_model_selection,
+    menu_update,
+)
 from persona_installer.menus.logs import menu_logs
-from persona_installer.menus.manage import menu_reboot, menu_service
+from persona_installer.menus.manage import menu_reboot, menu_service, menu_wyoming_info
 from persona_installer.menus.network import menu_connect, menu_discover
 from persona_installer.state import Session
-from persona_installer.utils import BANNER, OS_CHOICES, print_info, print_warn
+from persona_installer.utils import BANNER, BOARD_CHOICES, print_warn
 
 
 @click.group(invoke_without_command=True)
 @click.version_option(__version__, prog_name="persona-installer")
 @click.pass_context
 def main(ctx: click.Context) -> None:
-    """Persona Shell interactive installer."""
+    """Persona Shell AI Device Installer."""
     if ctx.invoked_subcommand is None:
         _run_menu_loop()
 
@@ -65,9 +74,9 @@ def _run_menu_loop() -> None:
             f"({session.connection_label()})",
             fg=status_color,
         )
-        if session.target_os:
+        if session.board:
             click.secho(
-                f"  Betriebssystem / OS: {OS_CHOICES.get(session.target_os, session.target_os)}",
+                f"  Board: {BOARD_CHOICES.get(session.board, session.board)}",
                 fg="bright_black",
             )
         click.echo()
@@ -75,21 +84,23 @@ def _run_menu_loop() -> None:
         action = inquirer.select(
             message="Was möchtest du tun? / What would you like to do?",
             default=None,
-            max_height=20,
+            max_height=22,
             choices=[
-                Separator(line="\n── Netzwerk / Network ──────────────────"),
-                Choice(value="discover", name="Geräte suchen / Discover devices on network"),
-                Choice(value="connect",  name="Gerät verbinden / Connect to a device"),
-                Separator(line="\n── Einrichten / Setup ──────────────────"),
-                Choice(value="install",  name="Persona Shell installieren / Install Persona Shell"),
-                Choice(value="update",   name="Persona Shell aktualisieren / Update Persona Shell"),
-                Separator(line="\n── Dienst / Service ────────────────────"),
-                Choice(value="service",  name="Home Assistant Dienst / Service (start/stop/restart)"),
-                Choice(value="reboot",   name="Gerät neu starten / Reboot device"),
-                Separator(line="\n── Protokolle / Logs ───────────────────"),
-                Choice(value="logs",     name="Protokolle anzeigen / View logs"),
-                Separator(line="\n───────────────────────────────────────"),
-                Choice(value="exit",     name="Beenden / Exit"),
+                Separator(line="\n── Netzwerk / Network ──────────────────────"),
+                Choice(value="discover",     name="Geräte suchen / Discover devices"),
+                Choice(value="connect",      name="Gerät verbinden / Connect to a device"),
+                Separator(line="\n── KI-Stack / AI Stack ─────────────────────"),
+                Choice(value="install",      name="KI-Stack installieren / Install AI voice stack"),
+                Choice(value="update",       name="KI-Stack aktualisieren / Update AI stack"),
+                Choice(value="models",       name="Modelle verwalten / Manage models"),
+                Separator(line="\n── Dienst / Service ────────────────────────"),
+                Choice(value="service",      name="KI-Stack Dienst / AI stack service (start/stop/restart)"),
+                Choice(value="wyoming_info", name="Wyoming-Verbindungsinfos / Wyoming connection info"),
+                Choice(value="reboot",       name="Gerät neu starten / Reboot device"),
+                Separator(line="\n── Protokolle / Logs ───────────────────────"),
+                Choice(value="logs",         name="Protokolle anzeigen / View logs"),
+                Separator(line="\n────────────────────────────────────────────"),
+                Choice(value="exit",         name="Beenden / Exit"),
             ],
         ).execute()
 
@@ -101,8 +112,12 @@ def _run_menu_loop() -> None:
             menu_install(session)
         elif action == "update":
             menu_update(session)
+        elif action == "models":
+            menu_model_selection(session)
         elif action == "service":
             menu_service(session)
+        elif action == "wyoming_info":
+            menu_wyoming_info(session)
         elif action == "reboot":
             menu_reboot(session)
         elif action == "logs":

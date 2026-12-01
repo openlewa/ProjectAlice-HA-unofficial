@@ -2,8 +2,9 @@
 galaxy_info:
   author: openlewa
   description: >
-    Install Docker and run Home Assistant as a container.
-    Supports Raspberry Pi OS and Armbian.
+    Install the Persona Shell AI voice stack: Ollama (Qwen LLM),
+    wyoming-faster-whisper (STT), wyoming-piper (TTS), wyoming-openwakeword.
+    Supports Raspberry Pi 5 + Hailo AI HAT and Radxa Dragon Q6A.
   license: "GPL-3.0-or-later"
   min_ansible_version: "2.14"
   platforms:

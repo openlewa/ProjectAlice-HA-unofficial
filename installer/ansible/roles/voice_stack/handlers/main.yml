@@ -1,0 +1,14 @@
+---
+- name: "Wyoming-Stack neu starten / Restart Wyoming stack"
+  community.docker.docker_compose_v2:
+    project_src: "{{ stack_dir }}"
+    state: restarted
+  become: true
+  become_user: "{{ ansible_user }}"
+  failed_when: false
+
+- name: "Hailo-Kernel-Modul laden / Load Hailo kernel module"
+  community.general.modprobe:
+    name: hailo_pci
+    state: present
+  failed_when: false

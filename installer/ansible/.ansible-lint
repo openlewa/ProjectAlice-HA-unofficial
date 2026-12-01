@@ -1,13 +1,12 @@
 # Persona Shell Installer – ansible-lint configuration
-# https://ansible.readthedocs.io/projects/lint/configuring/
 
 profile: basic
 
 warn_list:
-  # ha_config_dir / ha_version etc. are intentionally shared via group_vars/all.yml
-  # and passed as extra-vars from the CLI – role-name prefixing does not apply here.
+  # voice_stack vars (ollama_model, whisper_model, etc.) are intentionally
+  # shared across roles via group_vars/all.yml and CLI extra-vars.
   - var-naming[no-role-prefix]
 
 skip_list:
-  # community.docker is not installed in CI; skip collection-schema checks
+  # community.docker / community.general not installed in CI lint run
   - schema[tasks]

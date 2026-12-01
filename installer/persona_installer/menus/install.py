@@ -1,4 +1,4 @@
-"""Install and update menus."""
+"""Install and update menus for the AI voice stack."""
 from __future__ import annotations
 
 import click
@@ -9,9 +9,12 @@ from InquirerPy.validator import EmptyInputValidator
 from persona_installer.ansible_runner import AnsibleRunner
 from persona_installer.state import Session
 from persona_installer.utils import (
-    HA_VERSION_CHOICES,
-    OS_CHOICES,
-    PERSONA_CHOICES,
+    BOARD_CHOICES,
+    BOARD_DEFAULT_STACK_DIR,
+    BOARD_DEFAULT_USER,
+    OLLAMA_MODELS,
+    PIPER_VOICES,
+    WHISPER_MODELS,
     abort_if_not_connected,
     print_error,
     print_info,
@@ -22,119 +25,114 @@ from persona_installer.utils import (
 _NO_EMPTY = "Darf nicht leer sein / Must not be empty"
 
 
-def _select_target_os(session: Session) -> bool:
+def _select_board(session: Session) -> bool:
     """
-    Hard requirement: ask for the target OS before install.
-    Returns False if the user aborted.
+    Hard requirement: select the target board before install.
+    Returns False if the user cancelled.
     """
     click.echo()
-    click.secho("  ── Ziel-Betriebssystem / Target OS ──", bold=True)
+    click.secho("  ── Ziel-Board / Target board ──────────────────────────────", bold=True)
     click.echo(
-        "  Wähle das Betriebssystem des Zielgeräts. Die Wahl steuert\n"
-        "  OS-spezifische Ansible-Rollen (Pakete, Docker-Methode, Benutzer).\n"
-        "  Choose the target device's operating system. The selection drives\n"
-        "  OS-specific Ansible roles (packages, Docker install path, users).\n"
+        "  Wähle das Board. Die Wahl steuert OS-spezifische Ansible-Rollen,\n"
+        "  Beschleunigungs-Setup (Hailo / Vulkan) und Standard-Einstellungen.\n\n"
+        "  Select the target board. The choice drives board-specific Ansible\n"
+        "  roles, acceleration setup (Hailo / Vulkan), and default settings.\n"
     )
 
-    target_os = inquirer.select(
-        message="Betriebssystem / Operating system:",
+    board = inquirer.select(
+        message="Board:",
         choices=[
-            Choice(value="rpi_os",  name=OS_CHOICES["rpi_os"]),
-            Choice(value="armbian", name=OS_CHOICES["armbian"]),
-            Choice(value=None,      name="Abbrechen / Cancel"),
+            Choice(value="rpi_hailo",   name=BOARD_CHOICES["rpi_hailo"]),
+            Choice(value="q6a_armbian", name=BOARD_CHOICES["q6a_armbian"]),
+            Choice(value=None,          name="Abbrechen / Cancel"),
         ],
     ).execute()
 
-    if target_os is None:
+    if board is None:
         return False
 
-    session.target_os = target_os
+    session.board = board
+    # Update dependent defaults
+    session.user = BOARD_DEFAULT_USER.get(board, session.user)
+    session.stack_dir = BOARD_DEFAULT_STACK_DIR.get(board, session.stack_dir)
     return True
 
 
 def menu_install(session: Session) -> None:
-    """Full install flow: OS selection → config collection → Ansible run."""
+    """Full AI stack install flow."""
     click.clear()
-    click.secho("  Persona Shell installieren / Install Persona Shell", bold=True)
+    click.secho("  KI-Stack installieren / Install AI voice stack", bold=True)
 
     if abort_if_not_connected(session):
         return
 
-    # ── Hard requirement: OS selection ──────────────────────────────────
-    if not _select_target_os(session):
+    if not _select_board(session):
         return
 
+    # ── LLM model ────────────────────────────────────────────────────────
     click.echo()
-    click.secho("  ── Installationsmodus / Install mode ──", bold=True)
-
-    install_mode = inquirer.select(
-        message="Installationsmodus / Install mode:",
-        choices=[
-            Choice(
-                value="full",
-                name="Vollständig: Docker + Home Assistant + Persona Shell  "
-                     "(Home Assistant noch nicht installiert / not yet installed)",
-            ),
-            Choice(
-                value="integration_only",
-                name="Nur Integration: Persona Shell in vorhandenes HA kopieren  "
-                     "(Home Assistant läuft bereits / already running)",
-            ),
-        ],
+    click.secho("  ── LLM Modell / LLM model (Ollama / Qwen) ──", bold=True)
+    ollama_model = inquirer.select(
+        message="Qwen-Modell / Qwen model:",
+        choices=[Choice(value=k, name=v) for k, v in OLLAMA_MODELS.items()],
+        default="qwen2.5:3b" if session.board == "q6a_armbian" else "qwen2.5:1.5b",
     ).execute()
+    session.ollama_model = ollama_model
 
-    # ── Home Assistant config directory ─────────────────────────────────
-    if install_mode == "full":
-        default_dir = "/home/pi/homeassistant" if session.target_os == "rpi_os" \
-            else f"/home/{session.user}/homeassistant"
-    else:
-        default_dir = session.ha_config_dir
-
-    ha_config_dir = inquirer.text(
-        message="HA-Konfigurationsverzeichnis / HA config directory:",
-        default=default_dir,
-        validate=EmptyInputValidator(_NO_EMPTY),
-    ).execute()
-    session.ha_config_dir = ha_config_dir
-
-    # ── Home Assistant version ───────────────────────────────────────────
-    ha_version = inquirer.select(
-        message="Home Assistant Version:",
-        choices=[
-            Choice(value=k, name=v) for k, v in HA_VERSION_CHOICES.items()
-        ],
-    ).execute()
-    session.ha_version = ha_version
-
-    # ── Persona selection ────────────────────────────────────────────────
+    # ── STT model ────────────────────────────────────────────────────────
     click.echo()
-    click.secho("  ── Persona ──", bold=True)
-    click.echo(
-        "  Eine Persona ist ein Prompt-Paket mit eigenem Stil und Sätzen.\n"
-        "  A persona is a prompt pack with its own style and sentences.\n"
-    )
-    initial_persona = inquirer.select(
-        message="Standard-Persona / Default persona:",
-        choices=[
-            Choice(value=k, name=v) for k, v in PERSONA_CHOICES.items()
-        ],
+    click.secho("  ── STT Modell / STT model (Whisper) ──", bold=True)
+    whisper_model = inquirer.select(
+        message="Whisper-Modell / Whisper model:",
+        choices=[Choice(value=k, name=v) for k, v in WHISPER_MODELS.items()],
+        default="tiny-int8",
     ).execute()
-    session.initial_persona = initial_persona
+    session.whisper_model = whisper_model
 
-    # ── Containment Alarm Skill ──────────────────────────────────────────
-    install_containment = inquirer.confirm(
-        message=(
-            "Containment Alarm Skill installieren? / Install Containment Alarm Skill?\n"
-            "  (Sicherheits-Extension / Security extension)"
-        ),
+    # ── TTS voice ────────────────────────────────────────────────────────
+    click.echo()
+    click.secho("  ── TTS Stimme / TTS voice (Piper) ──", bold=True)
+    piper_voice = inquirer.select(
+        message="Piper-Stimme / Piper voice:",
+        choices=[Choice(value=k, name=v) for k, v in PIPER_VOICES.items()],
+        default="de_DE-thorsten-low",
+    ).execute()
+    session.piper_voice = piper_voice
+
+    # ── Service toggles ──────────────────────────────────────────────────
+    click.echo()
+    click.secho("  ── Dienste / Services ──", bold=True)
+    session.install_ollama = inquirer.confirm(
+        message="Ollama (LLM) installieren?",
         default=True,
     ).execute()
-    session.install_containment_skill = install_containment
+    session.install_whisper = inquirer.confirm(
+        message="wyoming-faster-whisper (STT) installieren?",
+        default=True,
+    ).execute()
+    session.install_piper = inquirer.confirm(
+        message="wyoming-piper (TTS) installieren?",
+        default=True,
+    ).execute()
+    session.install_openwakeword = inquirer.confirm(
+        message="wyoming-openwakeword (Weckwort / Wake word) installieren?",
+        default=True,
+    ).execute()
 
-    # ── Summary ──────────────────────────────────────────────────────────
+    # ── Stack directory ───────────────────────────────────────────────────
+    stack_dir = inquirer.text(
+        message="Stack-Verzeichnis auf dem Gerät / Stack directory on device:",
+        default=session.stack_dir,
+        validate=EmptyInputValidator(_NO_EMPTY),
+    ).execute()
+    session.stack_dir = stack_dir
+
+    # ── Summary ───────────────────────────────────────────────────────────
     click.echo()
     click.secho("  ── Zusammenfassung / Summary ──", bold=True)
-    _print_summary(session, install_mode)
+    _print_summary(session)
+
+    _print_acceleration_note(session.board)
 
     confirm = inquirer.confirm(
         message="Installation starten? / Start installation?",
@@ -142,40 +140,41 @@ def menu_install(session: Session) -> None:
     ).execute()
 
     if not confirm:
-        print_warn("Installation abgebrochen / Installation cancelled.")
+        print_warn("Installation abgebrochen / Cancelled.")
         click.pause("  [Enter]")
         return
 
-    # ── Run Ansible ──────────────────────────────────────────────────────
     runner = AnsibleRunner(session)
-    tags = "full" if install_mode == "full" else "integration"
-    rc = _run_playbook_with_tags(runner, tags)
+    rc = runner.run_install()
     if rc == 0:
         print_success("Installation abgeschlossen / Installation complete!")
+        click.echo()
+        click.secho("  Wyoming-Verbindungsinfos für Home Assistant:", bold=True)
+        click.echo(session.wyoming_info())
     else:
-        print_error(f"Ansible beendet mit Fehlercode {rc} / exited with error code {rc}.")
+        print_error(f"Ansible Fehlercode / error code {rc}.")
 
     click.pause("  [Enter]")
 
 
 def menu_update(session: Session) -> None:
-    """Update the Persona Shell integration on the target."""
+    """Update the AI stack (re-pull models, restart containers)."""
     click.clear()
-    click.secho("  Persona Shell aktualisieren / Update Persona Shell", bold=True)
+    click.secho("  KI-Stack aktualisieren / Update AI voice stack", bold=True)
 
     if abort_if_not_connected(session):
         return
 
-    if not session.target_os:
-        if not _select_target_os(session):
+    if not session.board:
+        if not _select_board(session):
             return
 
     click.echo()
-    print_info(f"Verbunden mit / Connected to: {session.connection_label()}")
-    print_info(f"Betriebssystem / OS: {OS_CHOICES.get(session.target_os or '', session.target_os)}")
+    print_info(f"Verbunden / Connected: {session.connection_label()}")
+    print_info(f"Board: {BOARD_CHOICES.get(session.board or '', session.board)}")
 
     confirm = inquirer.confirm(
-        message="Persona Shell jetzt aktualisieren? / Update Persona Shell now?",
+        message="KI-Stack jetzt aktualisieren? / Update AI stack now?",
         default=True,
     ).execute()
 
@@ -189,64 +188,112 @@ def menu_update(session: Session) -> None:
     if rc == 0:
         print_success("Aktualisierung abgeschlossen / Update complete!")
     else:
-        print_error(f"Ansible Fehlercode {rc} / error code {rc}.")
+        print_error(f"Ansible Fehlercode / error code {rc}.")
 
     click.pause("  [Enter]")
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────
+def menu_model_selection(session: Session) -> None:
+    """Interactive model selection without re-running the install."""
+    click.clear()
+    click.secho("  Modelle verwalten / Manage models", bold=True)
+
+    if abort_if_not_connected(session):
+        return
+
+    action = inquirer.select(
+        message="Aktion / Action:",
+        choices=[
+            Choice(value="pull_llm",     name="Ollama-Modell herunterladen / Pull Ollama model"),
+            Choice(value="switch_llm",   name="Ollama-Modell wechseln / Switch Ollama model"),
+            Choice(value="switch_stt",   name="Whisper-Modell wechseln / Switch Whisper model"),
+            Choice(value="switch_tts",   name="Piper-Stimme wechseln / Switch Piper voice"),
+            Choice(value=None,           name="Zurück / Back"),
+        ],
+    ).execute()
+
+    if action is None:
+        return
+
+    if action in ("pull_llm", "switch_llm"):
+        model = inquirer.select(
+            message="Modell wählen / Select model:",
+            choices=[Choice(value=k, name=v) for k, v in OLLAMA_MODELS.items()],
+            default=session.ollama_model,
+        ).execute()
+        session.ollama_model = model
+        runner = AnsibleRunner(session)
+        rc = runner.run_adhoc(
+            "ansible.builtin.command",
+            f"ollama pull {model}",
+        )
+        if rc == 0:
+            print_success(f"Modell {model} heruntergeladen / downloaded.")
+        else:
+            print_error(f"Fehler / Error (code {rc}).")
+
+    elif action == "switch_stt":
+        session.whisper_model = inquirer.select(
+            message="Whisper-Modell:",
+            choices=[Choice(value=k, name=v) for k, v in WHISPER_MODELS.items()],
+            default=session.whisper_model,
+        ).execute()
+        print_info(
+            f"Whisper-Modell gespeichert. Beim nächsten Update wird es angewendet.\n"
+            f"Model saved. It will be applied on next update run."
+        )
+
+    elif action == "switch_tts":
+        session.piper_voice = inquirer.select(
+            message="Piper-Stimme / Piper voice:",
+            choices=[Choice(value=k, name=v) for k, v in PIPER_VOICES.items()],
+            default=session.piper_voice,
+        ).execute()
+        print_info("Stimme gespeichert / Voice saved. Run update to apply.")
+
+    click.pause("  [Enter]")
 
 
-def _print_summary(session: Session, install_mode: str) -> None:
+# ── Helpers ───────────────────────────────────────────────────────────────
+
+
+def _print_summary(session: Session) -> None:
     rows = [
-        ("Ziel / Target",                  session.connection_label()),
-        ("Betriebssystem / OS",             OS_CHOICES.get(session.target_os or "", session.target_os or "?")),
-        ("Installationsmodus / Mode",        install_mode),
-        ("HA-Konfigurationsverz. / HA dir", session.ha_config_dir),
-        ("HA Version",                       session.ha_version),
-        ("Persona",                          PERSONA_CHOICES.get(session.initial_persona, session.initial_persona)),
-        ("Containment Alarm Skill",          "ja / yes" if session.install_containment_skill else "nein / no"),
+        ("Ziel / Target",             session.connection_label()),
+        ("Board",                      BOARD_CHOICES.get(session.board or "", session.board or "?")),
+        ("Stack-Verz. / Stack dir",   session.stack_dir),
+        ("LLM Modell / LLM model",    session.ollama_model),
+        ("STT Modell / STT model",    session.whisper_model),
+        ("TTS Stimme / TTS voice",    session.piper_voice),
+        ("Ollama",                     "ja / yes" if session.install_ollama else "nein / no"),
+        ("Whisper (STT)",              "ja / yes" if session.install_whisper else "nein / no"),
+        ("Piper (TTS)",                "ja / yes" if session.install_piper else "nein / no"),
+        ("openWakeWord",               "ja / yes" if session.install_openwakeword else "nein / no"),
     ]
     for label, value in rows:
         click.echo(f"  {label:<42} {value}")
     click.echo()
 
 
-def _run_playbook_with_tags(runner: AnsibleRunner, tags: str) -> int:
-    """Temporarily patch extra-vars to include the right tags."""
-    s = runner.session
-    inventory_path = runner._write_inventory()
-
-    import shutil
-    binary = shutil.which("ansible-playbook") or "ansible-playbook"
-
-    import subprocess, os
-    playbook = str(runner.ansible_dir / "site.yml")
-    evars = (
-        f"target_os={s.target_os or 'rpi_os'} "
-        f"ha_config_dir={s.ha_config_dir} "
-        f"ha_version={s.ha_version} "
-        f"initial_persona={s.initial_persona} "
-        f"install_containment_skill={'true' if s.install_containment_skill else 'false'}"
-    )
-    cmd = [
-        binary, playbook,
-        "-i", str(inventory_path),
-        "-e", evars,
-        "--tags", tags,
-        "--ask-become-pass",
-    ]
-    print_info("Führe aus / Running: " + " ".join(cmd))
-    try:
-        result = subprocess.run(
-            cmd,
-            cwd=str(runner.ansible_dir),
-            env={**os.environ, "ANSIBLE_FORCE_COLOR": "1"},
+def _print_acceleration_note(board: str | None) -> None:
+    if board == "rpi_hailo":
+        click.secho(
+            "  Beschleunigung / Acceleration:\n"
+            "  • Hailo-8L Treiber wird installiert (hailo-all).\n"
+            "  • Wyoming-openWakeWord läuft heute auf CPU; Hailo-Wake-Word-\n"
+            "    Support ist geplant, aber noch nicht in den offiziellen Images.\n"
+            "  • STT / TTS / LLM: CPU (Cortex-A76), ausreichend für\n"
+            "    tiny/base Whisper und 1.5B Qwen.",
+            fg="bright_black",
         )
-        return result.returncode
-    except FileNotFoundError:
-        print_error("ansible-playbook nicht gefunden / not found.")
-        return 127
-    finally:
-        if inventory_path.exists():
-            inventory_path.unlink(missing_ok=True)
+    elif board == "q6a_armbian":
+        click.secho(
+            "  Beschleunigung / Acceleration:\n"
+            "  • Hexagon 696 NPU: nicht unterstützt (QNN SDK nur Android/Windows).\n"
+            "  • Adreno 643L GPU / Vulkan: Mesa Turnip wird installiert;\n"
+            "    Ollama nutzt Vulkan automatisch, wenn Turnip ein Gerät meldet.\n"
+            "    CPU-Fallback (ARM NEON) wenn Vulkan nicht verfügbar.\n"
+            "  • STT / TTS / Wake Word: CPU (4× Kryo Gold A78).",
+            fg="bright_black",
+        )
+    click.echo()

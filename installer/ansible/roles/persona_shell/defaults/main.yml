@@ -1,9 +1,0 @@
----
-ha_config_dir: "/home/{{ ansible_user }}/homeassistant"
-initial_persona: "redqueen"
-install_containment_skill: true
-ha_container_name: "homeassistant"
-
-# Paths relative to the control node's repo root
-# (resolved by the CLI runner; set by group_vars/all.yml)
-persona_shell_repo_root: "{{ playbook_dir | realpath + '/../..' }}"

@@ -1,20 +1,36 @@
 ---
-# Defaults shared across all hosts.
-# These can be overridden by host_vars, extra-vars (-e), or group_vars/rpi_os.yml etc.
+# Defaults shared across all boards.
+# Overridden by group_vars/<board>.yml, inventory vars, or CLI extra-vars (-e).
 
-# Target OS guard – overridden per inventory or CLI extra-vars
-target_os: "rpi_os"
+# Target board (overridden per inventory or CLI):  rpi_hailo | q6a_armbian
+board: "rpi_hailo"
 
-# Home Assistant
-ha_config_dir: "/home/{{ ansible_user }}/homeassistant"
-ha_version: "stable"
-ha_docker_image: "ghcr.io/home-assistant/home-assistant"
-ha_container_name: "homeassistant"
-ha_port: 8123
+# Directory on the target where the voice stack lives
+stack_dir: "/home/{{ ansible_user }}/persona-voice-stack"
 
-# Persona Shell
-initial_persona: "redqueen"
-install_containment_skill: true
+# ── LLM (Ollama) ──────────────────────────────────────────────────────────
+ollama_model: "qwen2.5:3b"
+ollama_port: 11434
+# Install Ollama as a native systemd service (not in Docker) for better GPU access
+ollama_install_method: "native"
 
-# Repo root on the control machine (resolved at runtime relative to this file)
-persona_shell_repo_root: "{{ playbook_dir | realpath + '/../..' }}"
+# ── Wyoming – Faster-Whisper (STT) ────────────────────────────────────────
+whisper_model: "tiny-int8"
+whisper_language: "de"
+wyoming_whisper_port: 10300
+wyoming_whisper_image: "rhasspy/wyoming-faster-whisper"
+
+# ── Wyoming – Piper (TTS) ─────────────────────────────────────────────────
+piper_voice: "de_DE-thorsten-low"
+wyoming_piper_port: 10200
+wyoming_piper_image: "rhasspy/wyoming-piper"
+
+# ── Wyoming – openWakeWord ────────────────────────────────────────────────
+wyoming_oww_port: 10400
+wyoming_oww_image: "rhasspy/wyoming-openwakeword"
+
+# ── Feature toggles ───────────────────────────────────────────────────────
+install_ollama: true
+install_whisper: true
+install_piper: true
+install_openwakeword: true

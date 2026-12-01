@@ -1,4 +1,4 @@
-"""Service management menu: start/stop/restart HA, reboot."""
+"""AI voice stack service management menu."""
 from __future__ import annotations
 
 import click
@@ -14,18 +14,19 @@ from persona_installer.utils import (
     print_success,
 )
 
-_HA_SERVICE = "homeassistant"
+_COMPOSE_CMD = "docker compose -f {stack_dir}/docker-compose.yml"
 
 
-def _adhoc_shell(session: Session, cmd: str) -> int:
+def _run_compose(session: Session, subcmd: str) -> int:
     runner = AnsibleRunner(session)
-    return runner.run_adhoc("ansible.builtin.shell", cmd)
+    compose = _COMPOSE_CMD.format(stack_dir=session.stack_dir)
+    return runner.run_adhoc("ansible.builtin.shell", f"{compose} {subcmd}")
 
 
 def menu_service(session: Session) -> None:
-    """Start / stop / restart Home Assistant service."""
+    """Start / stop / restart the AI voice stack."""
     click.clear()
-    click.secho("  Home Assistant Dienst / Service", bold=True)
+    click.secho("  KI-Stack Dienst / AI Stack Service", bold=True)
 
     if abort_if_not_connected(session):
         return
@@ -33,10 +34,11 @@ def menu_service(session: Session) -> None:
     action = inquirer.select(
         message="Aktion / Action:",
         choices=[
-            Choice(value="start",   name="Starten / Start"),
+            Choice(value="up -d",   name="Starten / Start  (Wyoming-Dienste)"),
             Choice(value="stop",    name="Stoppen / Stop"),
             Choice(value="restart", name="Neu starten / Restart"),
-            Choice(value="status",  name="Status anzeigen / Show status"),
+            Choice(value="ps",      name="Status anzeigen / Show status"),
+            Choice(value="ollama",  name="Ollama-Status / Ollama status"),
             Choice(value=None,      name="Zurück / Back"),
         ],
     ).execute()
@@ -44,15 +46,47 @@ def menu_service(session: Session) -> None:
     if action is None:
         return
 
-    if action == "status":
-        rc = _adhoc_shell(session, f"docker inspect {_HA_SERVICE} --format '{{{{.State.Status}}}}'")
+    if action == "ollama":
+        runner = AnsibleRunner(session)
+        rc = runner.run_adhoc(
+            "ansible.builtin.shell",
+            "systemctl status ollama --no-pager || ollama --version",
+        )
     else:
-        rc = _adhoc_shell(session, f"docker {action} {_HA_SERVICE}")
+        rc = _run_compose(session, action)
 
     if rc == 0:
         print_success(f"Aktion '{action}' erfolgreich / successful.")
     else:
         print_error(f"Fehler / Error (exit code {rc}).")
+
+    click.pause("  [Enter]")
+
+
+def menu_wyoming_info(session: Session) -> None:
+    """Display Wyoming connection strings for HA configuration."""
+    click.clear()
+    click.secho("  Wyoming-Verbindungsinfos für Home Assistant", bold=True)
+    click.echo()
+
+    if not session.host:
+        print_error("Kein Host bekannt. / No host known. Connect to a device first.")
+        click.pause("  [Enter]")
+        return
+
+    click.echo(
+        "  Folgende Einträge in Home Assistant → Einstellungen →\n"
+        "  Geräte & Dienste → Wyoming-Integration hinzufügen:\n\n"
+        "  Add these in Home Assistant → Settings → Devices & Services\n"
+        "  → Wyoming integration:\n"
+    )
+    click.secho(session.wyoming_info(), fg="green")
+    click.echo()
+    click.echo(
+        "  Für Ollama: Home Assistant → Einstellungen → KI → Ollama\n"
+        f"  URL: http://{session.host}:11434\n"
+        f"  Modell: {session.ollama_model}"
+    )
 
     click.pause("  [Enter]")
 
@@ -73,7 +107,8 @@ def menu_reboot(session: Session) -> None:
     if not confirm:
         return
 
-    rc = _adhoc_shell(session, "sudo reboot")
+    runner = AnsibleRunner(session)
+    rc = runner.run_adhoc("ansible.builtin.shell", "sudo reboot")
     if rc == 0:
         print_success("Neustart eingeleitet / Reboot initiated.")
     else:

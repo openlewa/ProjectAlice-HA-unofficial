@@ -11,6 +11,7 @@ common_base_packages:
   - python3-pip
   - jq
   - unzip
+  - htop
 
-# Extra packages injected by OS-specific group_vars
+# Extra packages injected by board-specific group_vars
 common_extra_packages: []

@@ -1,0 +1,62 @@
+---
+# Raspberry Pi 5 + AI HAT (Hailo-8L) pre-steps
+
+- name: "SSH-Dienst aktivieren / Enable SSH service"
+  ansible.builtin.systemd:
+    name: ssh
+    enabled: true
+    state: started
+  failed_when: false
+
+- name: "Hailo-Installationsstatus prüfen / Check Hailo install status"
+  ansible.builtin.command: hailortcli fw-control identify
+  register: hailo_check
+  changed_when: false
+  failed_when: false
+
+- name: "Hailo-8L-Paket installieren / Install Hailo-8L package"
+  ansible.builtin.apt:
+    name: hailo-all
+    state: present
+    update_cache: true
+  when:
+    - install_hailo | bool
+    - hailo_check.rc != 0
+  notify: "Hailo-Kernel-Modul laden / Load Hailo kernel module"
+
+- name: "Hailo-Modul-Status prüfen / Check Hailo module status"
+  ansible.builtin.command: lsmod
+  register: lsmod_out
+  changed_when: false
+  failed_when: false
+
+- name: "Hailo-Modul laden / Load Hailo module"
+  community.general.modprobe:
+    name: hailo_pci
+    state: present
+  when:
+    - install_hailo | bool
+    - "'hailo_pci' not in lsmod_out.stdout"
+  failed_when: false
+
+- name: "Hailo-Status-Meldung / Hailo status note"
+  ansible.builtin.debug:
+    msg: >
+      Hailo-8L installiert / installed.
+      Aktuelle Wyoming-openWakeWord-Images nutzen CPU; Hailo-Beschleunigung
+      fuer Wake-Word ist geplant, aber noch nicht in den offiziellen Images
+      enthalten. Die Hardware ist bereit fuer kuenftige Unterstuetzung.
+
+      Current Wyoming-openWakeWord images use CPU; Hailo acceleration for
+      wake word is planned but not yet in the official images. Hardware is
+      ready for future support.
+  when: install_hailo | bool
+
+- name: "GPU-Speicher minimieren (empfohlen ohne Desktop) / Minimize GPU mem"
+  ansible.builtin.lineinfile:
+    path: /boot/config.txt
+    regexp: "^gpu_mem="
+    line: "gpu_mem=16"
+    backup: true
+  when: install_hailo | bool
+  failed_when: false

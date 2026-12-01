@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ipaddress
-import socket
 import subprocess
 from pathlib import Path
 
@@ -12,7 +11,7 @@ from InquirerPy.validator import EmptyInputValidator
 
 from persona_installer.state import Session
 from persona_installer.utils import (
-    OS_CHOICES,
+    BOARD_DEFAULT_USER,
     abort_if_not_connected,
     print_error,
     print_info,
@@ -44,9 +43,11 @@ def menu_connect(session: Session) -> None:
         invalid_message="Muss eine Zahl 1-65535 sein / Must be a number 1-65535",
     ).execute()
 
+    # Pre-fill user based on current board selection
+    default_user = BOARD_DEFAULT_USER.get(session.board or "", session.user)
     user = inquirer.text(
         message="SSH-Benutzer / SSH user:",
-        default=session.user or "pi",
+        default=default_user,
         validate=EmptyInputValidator(_NO_EMPTY),
     ).execute()
 
@@ -96,14 +97,7 @@ def menu_connect(session: Session) -> None:
 
 
 def menu_discover(session: Session) -> None:
-    """
-    Simple LAN scan: ping-sweep the /24 that the host interface sits on
-    and show devices with open SSH port.
-
-    This is best-effort only and requires the ``nmap`` or ``arp-scan``
-    command to be available.  If neither is present we fall back to a
-    quick socket scan of a /24 range.
-    """
+    """LAN scan for devices with open SSH port."""
     click.clear()
     click.secho("  Geräte suchen / Discover devices", bold=True)
     click.echo()
@@ -120,10 +114,9 @@ def menu_discover(session: Session) -> None:
         click.pause("  [Enter]")
         return
 
-    print_info(f"Scanne {network} nach offenen SSH-Ports … (kann dauern / may take a while)")
+    print_info(f"Scanne {network} … (kann dauern / may take a while)")
     found: list[str] = []
 
-    # Try nmap first (much faster)
     try:
         result = subprocess.run(
             ["nmap", "-p", "22", "--open", "-oG", "-", str(net)],
@@ -135,8 +128,7 @@ def menu_discover(session: Session) -> None:
                 if parts:
                     found.append(parts[1])
     except (FileNotFoundError, subprocess.TimeoutExpired):
-        # Fallback: brute-force socket scan (slow for large ranges)
-        print_warn("nmap nicht gefunden, falle auf Socket-Scan zurück … (langsam)")
+        print_warn("nmap nicht gefunden, falle auf Socket-Scan zurück … (langsam / slow)")
         for host in net.hosts():
             if probe_tcp(str(host), 22, timeout=0.3):
                 found.append(str(host))
@@ -159,7 +151,7 @@ def menu_discover(session: Session) -> None:
                 choices=found,
             ).execute()
             session.host = chosen
-            session.connected = False  # still need credentials
+            session.connected = False
             print_info(f"Ziel-IP gesetzt auf {chosen}. Jetzt 'Verbinden' wählen.")
 
     click.pause("  [Enter]")

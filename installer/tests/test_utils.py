@@ -1,26 +1,48 @@
 """Tests for utility helpers."""
-from unittest.mock import patch, MagicMock
 import socket
+from unittest.mock import MagicMock, patch
 
 from persona_installer.utils import (
-    OS_CHOICES,
-    PERSONA_CHOICES,
-    HA_VERSION_CHOICES,
+    BOARD_CHOICES,
+    BOARD_DEFAULT_STACK_DIR,
+    BOARD_DEFAULT_USER,
+    OLLAMA_MODELS,
+    PIPER_VOICES,
+    WHISPER_MODELS,
     probe_tcp,
 )
 
 
-def test_os_choices_has_required_keys():
-    assert "rpi_os" in OS_CHOICES
-    assert "armbian" in OS_CHOICES
+def test_board_choices_has_required_boards():
+    assert "rpi_hailo" in BOARD_CHOICES
+    assert "q6a_armbian" in BOARD_CHOICES
 
 
-def test_persona_choices_has_redqueen():
-    assert "redqueen" in PERSONA_CHOICES
+def test_board_default_user_pi_for_rpi():
+    assert BOARD_DEFAULT_USER["rpi_hailo"] == "pi"
 
 
-def test_ha_version_choices_has_stable():
-    assert "stable" in HA_VERSION_CHOICES
+def test_board_default_user_ubuntu_for_q6a():
+    assert BOARD_DEFAULT_USER["q6a_armbian"] == "ubuntu"
+
+
+def test_board_default_stack_dirs():
+    assert "pi" in BOARD_DEFAULT_STACK_DIR["rpi_hailo"]
+    assert "ubuntu" in BOARD_DEFAULT_STACK_DIR["q6a_armbian"]
+
+
+def test_ollama_models_has_qwen_variants():
+    assert "qwen2.5:3b" in OLLAMA_MODELS
+    assert "qwen2.5:1.5b" in OLLAMA_MODELS
+
+
+def test_whisper_models_has_tiny():
+    assert "tiny-int8" in WHISPER_MODELS
+
+
+def test_piper_voices_has_german():
+    german_voices = [k for k in PIPER_VOICES if k.startswith("de_DE")]
+    assert len(german_voices) >= 1
 
 
 def test_probe_tcp_success():

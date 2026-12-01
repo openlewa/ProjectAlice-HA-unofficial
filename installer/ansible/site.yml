@@ -1,43 +1,57 @@
 ---
-# Persona Shell – main site playbook
+# Persona Shell – AI Voice Device Installer
+#
+# Sets up a local AI voice device (Raspberry Pi 5 + Hailo AI HAT  OR
+# Radxa Dragon Q6A) with the voice/AI stack that Home Assistant connects
+# to via Wyoming and Ollama.
+#
+# Home Assistant itself runs elsewhere (on a separate PC) and is NOT
+# installed here. custom_components/ are deployed via HACS on that machine.
+#
+# Services installed on the voice device:
+#   - Ollama (Qwen LLM) ……………………… TCP 11434 (HTTP API)
+#   - wyoming-faster-whisper (STT) ……… TCP 10300 (Wyoming)
+#   - wyoming-piper (TTS) ……………………… TCP 10200 (Wyoming)
+#   - wyoming-openwakeword ……………………… TCP 10400 (Wyoming)
+#
+# After install, configure Home Assistant Wyoming integration to point to
+# this device's IP on the respective ports.
 #
 # Tags
-#   full        – full install: common + home_assistant + persona_shell
-#   integration – integration-only install (HA already running)
-#   update      – update persona_shell role only
-#   common      – base system preparation
+#   full        – full install: common + voice_stack
+#   voice       – voice_stack role only (Wyoming containers + Ollama)
+#   update      – update containers and re-pull Ollama model
+#   common      – base system preparation only
 #
-# Extra variables (passed by CLI or inventory):
-#   target_os               rpi_os | armbian
-#   ha_config_dir           path on target
-#   ha_version              stable | beta
-#   initial_persona         redqueen | takoma
-#   install_containment_skill  true | false
+# Required extra-vars (passed by CLI or inventory):
+#   board                rpi_hailo | q6a_armbian
+#   ollama_model         e.g. qwen2.5:3b
+#   whisper_model        e.g. tiny-int8
+#   piper_voice          e.g. de_DE-thorsten-low
 
-- name: "Persona Shell – Ziel vorbereiten / Prepare target"
+- name: "Persona Shell AI Voice Device – Einrichtung / Setup"
   hosts: persona_shell_target
   become: true
   gather_facts: true
 
   pre_tasks:
-    - name: "Betriebssystem bestätigen / Confirm OS selection"
+    - name: "Board-Konfiguration anzeigen / Show board configuration"
       ansible.builtin.debug:
         msg: >-
-          Ziel-OS: {{ target_os }}  |
-          HA-Konfig: {{ ha_config_dir }}  |
-          Persona: {{ initial_persona }}
+          Board: {{ board }}  |
+          LLM: {{ ollama_model }}  |
+          STT: {{ whisper_model }}  |
+          TTS: {{ piper_voice }}  |
+          Stack-Verz.: {{ stack_dir }}
 
-    - name: "OS-spezifische Variablen laden / Load OS-specific variables"
+    - name: "Board-spezifische Variablen laden / Load board-specific variables"
       ansible.builtin.include_vars:
-        file: "group_vars/{{ target_os }}.yml"
-      when: target_os is defined
+        file: "group_vars/{{ board }}.yml"
+      when: board is defined
 
   roles:
     - role: common
       tags: [common, full]
 
-    - role: home_assistant
-      tags: [home_assistant, full]
-
-    - role: persona_shell
-      tags: [persona_shell, integration, update, full]
+    - role: voice_stack
+      tags: [voice, full]

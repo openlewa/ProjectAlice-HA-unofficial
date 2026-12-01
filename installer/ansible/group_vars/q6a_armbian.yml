@@ -1,0 +1,40 @@
+---
+# Radxa Dragon Q6A (Qualcomm QCS6490, 12 GB LPDDR5) – Armbian (Ubuntu/Debian)
+#
+# Acceleration notes:
+#   - Hexagon 696 NPU: requires Qualcomm QNN SDK (proprietary, closed-source).
+#     Supported by onnxruntime-qnn on Windows/Android only today; not viable
+#     on a plain Linux Armbian target. Skipped.
+#   - Adreno 643L GPU / Vulkan: llama.cpp has a Vulkan backend.
+#     Mesa Turnip driver (open-source Adreno Vulkan) supports Adreno 600+.
+#     This role installs mesa-vulkan-drivers and sets OLLAMA_VGPU_ALLOW_CPU.
+#     If Vulkan enumeration succeeds, Ollama uses it; otherwise falls back
+#     to CPU (ARM NEON, 4× Kryo Gold A78 + 4× Silver A55).
+#   - STT/TTS/WakeWord: CPU-only (Cortex big.LITTLE); sufficient for small models.
+#   - 12 GB RAM allows qwen2.5:3b (or 7b with quantisation) comfortably.
+
+ansible_user: "ubuntu"
+
+# Docker install
+docker_install_method: "apt_repo"
+docker_apt_gpg_key: "https://download.docker.com/linux/ubuntu/gpg"
+docker_apt_repo: "https://download.docker.com/linux/ubuntu"
+docker_group: "docker"
+
+# Hailo not applicable on Q6A
+install_hailo: false
+
+# Default stack directory
+stack_dir: "/home/ubuntu/persona-voice-stack"
+
+# Recommended models for the Q6A (12 GB)
+ollama_model: "qwen2.5:3b"
+whisper_model: "base-int8"
+piper_voice: "de_DE-thorsten-low"
+
+# Vulkan GPU offload flag for Ollama (empty string disables)
+# Set to "OLLAMA_GPU_DRIVER=vulkan" once Vulkan is confirmed working
+ollama_gpu_flag: ""
+
+# Vulkan: install Mesa Turnip and attempt detection
+install_mesa_vulkan: true
