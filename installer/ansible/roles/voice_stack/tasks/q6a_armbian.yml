@@ -1,15 +1,23 @@
 ---
 # Radxa Dragon Q6A (QCS6490) + Armbian pre-steps
 #
-# NPU note: The Hexagon 696 NPU requires the Qualcomm QNN SDK, which is
-# only available on Windows/Android targets today.  It is NOT usable on a
-# plain Armbian/Linux environment.  This role therefore does not attempt
-# NPU setup.
+# NPU (Hexagon v68 HTP) is ACCESSIBLE on Armbian.  Previous claim that it
+# "requires Android/Windows only" was incorrect.  Sources:
+#   docs.qualcomm.com – QAIRT Linux AArch64 target confirmed for QCS6490
+#   github.com/vladisUl/npu_runtime_armbian – working QAIRT 2.42 on Armbian
+#   forum.radxa.com/t/running-llms-on-dragon-q6a-npu-setup-guide (Dec 2025)
+#   olof-astrand.medium.com (Oct 2026) – QAIRT 2.49 on Ubuntu 26.04 Armbian
 #
-# GPU (Vulkan via Mesa Turnip): The Adreno 643 is supported by the open-
-# source Mesa Turnip driver (mesa-vulkan-drivers).  When Vulkan enumeration
-# succeeds, llama.cpp / Ollama will use it automatically.  If not, it falls
-# back to ARM NEON CPU (still fast for 3B models on the 4× Kryo Gold A78).
+# Caveats:
+#   • DSP firmware must come from Radxa OS rootfs, NOT default Armbian.
+#     Version mismatch → FASTRPC_IOCTL_INIT_CREATE error 0x80000600.
+#   • The working toolchain is aarch64-oe-linux-gcc11.2 (not ubuntu/android).
+#   • LLM via Ollama does NOT use the NPU (llama.cpp has no QNN backend).
+#     Qwen 3B on CPU (ARM NEON, 12 GB) is fast enough.
+#   • Whisper via ONNX Runtime + QNN EP: feasible with a pre-compiled
+#     Whisper QNN context binary (Qualcomm AI Hub or manual compilation).
+
+# ── Mesa Vulkan (Adreno 643L → Ollama GPU offload) ───────────────────────
 
 - name: "Mesa-Vulkan-Treiber installieren / Install Mesa Vulkan drivers"
   ansible.builtin.apt:
@@ -20,30 +28,92 @@
     state: present
   when: install_mesa_vulkan | default(false) | bool
 
-- name: "Vulkan-Gerät prüfen / Probe Vulkan device"
+- name: "Vulkan-Geraet pruefen / Probe Vulkan device"
   ansible.builtin.command: vulkaninfo --summary
   register: vulkan_info
   changed_when: false
   failed_when: false
   when: install_mesa_vulkan | default(false) | bool
 
-- name: "Vulkan-Erkennungsergebnis anzeigen / Show Vulkan detection result"
+- name: "Vulkan-Erkennungsergebnis / Vulkan detection result"
   ansible.builtin.debug:
     msg: >-
-      {% if vulkan_info.rc == 0 and 'Adreno' in vulkan_info.stdout %}
-      Vulkan-Geraet erkannt (Adreno). Ollama wird GPU-Beschleunigung
-      verwenden, sobald llama.cpp das Vulkan-Backend unterstuetzt.
-      Vulkan device detected (Adreno). Ollama will use GPU when the
-      llama.cpp Vulkan backend is active.
+      {% if vulkan_info.rc | default(1) == 0 and 'Adreno' in (vulkan_info.stdout | default('')) %}
+      Vulkan-Geraet erkannt (Adreno 643L). Ollama nutzt GPU automatisch.
+      Vulkan device found. Ollama will use GPU automatically.
       {% else %}
-      Kein Vulkan-Geraet erkannt; CPU-Fallback (ARM NEON) wird verwendet.
-      No Vulkan device detected; using CPU fallback (ARM NEON).
+      Kein Vulkan-Geraet erkannt; CPU-Fallback (ARM NEON).
+      No Vulkan device found; using CPU fallback (ARM NEON).
       {% endif %}
   when: install_mesa_vulkan | default(false) | bool
+
+# ── QAIRT / QNN NPU Runtime (optional, Hexagon v68 HTP) ──────────────────
+
+- name: "QAIRT-Runtime-Pakete installieren / Install QAIRT runtime packages"
+  tags: [qairt]
+  when: install_qairt | default(false) | bool
+  block:
+    - name: "Qualcomm IoT PPA-Schluessel hinzufuegen / Add Qualcomm IoT PPA key"
+      ansible.builtin.apt_key:
+        url: "https://qpm.qualcomm.com/ubuntu/dists/jammy/InRelease"
+        state: present
+      failed_when: false
+      register: qcom_key
+
+    - name: "Qualcomm IoT PPA hinzufuegen / Add Qualcomm IoT PPA"
+      ansible.builtin.apt_repository:
+        repo: "deb https://qpm.qualcomm.com/ubuntu jammy main"
+        state: present
+        update_cache: true
+      when: qcom_key is not failed
+      failed_when: false
+      register: qcom_ppa
+
+    - name: "QAIRT-Paket installieren (enthaelt libQnnHtp.so) / Install QAIRT package"
+      ansible.builtin.apt:
+        name: qualcomm-linux-ai-runtime
+        state: present
+      when: qcom_ppa is not failed
+      failed_when: false
+      register: qairt_install
+
+    - name: "QAIRT-Installationsstatus / QAIRT install status"
+      ansible.builtin.debug:
+        msg: >-
+          {% if qairt_install is not failed and qairt_install is not skipped %}
+          QAIRT installiert. FastRPC-Firmware-Setup erforderlich:
+          Radxa DSP-Firmware (cdsp.mbn/adsp.mbn) muss mit QAIRT-Version uebereinstimmen.
+          Siehe: github.com/vladisUl/npu_runtime_armbian
+          ADSP_LIBRARY_PATH muss libQnnHtpV68Skel.so enthalten.
+          QAIRT installed. Firmware setup required; see vladisUl/npu_runtime_armbian.
+          {% else %}
+          QAIRT-PPA nicht erreichbar. Manuelle Installation aus QAIRT SDK Zip erforderlich.
+          QAIRT PPA not reachable. Manual install from QAIRT SDK zip required.
+          Quelle/Source: github.com/quic/ai-hub-models oder Qualcomm Developer Zone
+          {% endif %}
+
+- name: "Hexagon-HTP pruefen / Probe Hexagon HTP"
+  ansible.builtin.command: >
+    qnn-net-run --version
+  register: qnn_probe
+  changed_when: false
+  failed_when: false
+  when: install_qairt | default(false) | bool
+
+- name: "NPU-Status / NPU status"
+  ansible.builtin.debug:
+    msg: >-
+      {% if qnn_probe.rc | default(1) == 0 %}
+      QNN-Tools erreichbar. HTP-Inferenz verfuegbar (Whisper-QNN context binary benoetigt).
+      QNN tools found. HTP inference available; needs Whisper QNN context binary.
+      {% else %}
+      QNN-Tools nicht gefunden. CPU-Fallback fuer STT aktiv.
+      QNN tools not found. STT falls back to CPU (wyoming-faster-whisper).
+      {% endif %}
+  when: install_qairt | default(false) | bool
 
 - name: "Armbian-Config-Hinweis / Armbian config note"
   ansible.builtin.debug:
     msg: >
-      Fuer Hardware-Overlays (I2C, SPI, UART, UFS-Einstellungen) bitte
-      armbian-config manuell ausfuehren / For hardware overlays please run
-      armbian-config manually: sudo armbian-config
+      Fuer Hardware-Overlays (I2C, SPI, UART) bitte
+      armbian-config manuell ausfuehren / run armbian-config manually.

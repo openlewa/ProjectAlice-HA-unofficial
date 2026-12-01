@@ -278,22 +278,25 @@ def _print_summary(session: Session) -> None:
 def _print_acceleration_note(board: str | None) -> None:
     if board == "rpi_hailo":
         click.secho(
-            "  Beschleunigung / Acceleration:\n"
-            "  • Hailo-8L Treiber wird installiert (hailo-all).\n"
-            "  • Wyoming-openWakeWord läuft heute auf CPU; Hailo-Wake-Word-\n"
-            "    Support ist geplant, aber noch nicht in den offiziellen Images.\n"
-            "  • STT / TTS / LLM: CPU (Cortex-A76), ausreichend für\n"
-            "    tiny/base Whisper und 1.5B Qwen.",
+            "  Beschleunigung / Acceleration (Hailo-10H, 40 TOPS, 8 GB LPDDR4X):\n"
+            "  • hailo-ollama: Hailo-10H beschleunigt Qwen2.5-1.5B – gleiche HTTP-API\n"
+            "    wie standard Ollama. Fallback auf CPU (Cortex-A76 ARM NEON).\n"
+            "  • hailo-apps: Whisper-Base (HEF, Hailo). Whisper-Small benötigt\n"
+            "    HailoRT 5.2.0 (manuell aus Hailo Developer Zone).\n"
+            "  • Wyoming-openWakeWord: CPU; Hailo-Wake-Word geplant, noch nicht\n"
+            "    in offiziellen Wyoming-Images.\n"
+            "  • TTS (Piper): CPU; schnell genug auf A76.",
             fg="bright_black",
         )
     elif board == "q6a_armbian":
         click.secho(
-            "  Beschleunigung / Acceleration:\n"
-            "  • Hexagon 696 NPU: nicht unterstützt (QNN SDK nur Android/Windows).\n"
-            "  • Adreno 643L GPU / Vulkan: Mesa Turnip wird installiert;\n"
-            "    Ollama nutzt Vulkan automatisch, wenn Turnip ein Gerät meldet.\n"
-            "    CPU-Fallback (ARM NEON) wenn Vulkan nicht verfügbar.\n"
-            "  • STT / TTS / Wake Word: CPU (4× Kryo Gold A78).",
+            "  Beschleunigung / Acceleration (QCS6490):\n"
+            "  • Hexagon v68 NPU (QAIRT): funktioniert auf Armbian (bestätigt 2025/2026).\n"
+            "    Benötigt Radxa DSP-Firmware + FastRPC; Whisper QNN context optional.\n"
+            "    Quelle: github.com/vladisUl/npu_runtime_armbian\n"
+            "  • LLM (Qwen via Ollama): CPU (ARM NEON, 4× Kryo Gold A78);\n"
+            "    llama.cpp hat keinen QNN-Backend.\n"
+            "  • Adreno 643L / Vulkan (Mesa Turnip): für zukünftigen Ollama GPU-Offload.",
             fg="bright_black",
         )
     click.echo()

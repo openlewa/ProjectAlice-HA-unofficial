@@ -21,8 +21,8 @@ BANNER = r"""
 # ── Board catalogue ───────────────────────────────────────────────────────
 
 BOARD_CHOICES: dict[str, str] = {
-    "rpi_hailo":   "Raspberry Pi 5 + AI HAT (Hailo-8L, Raspberry Pi OS)",
-    "q6a_armbian": "Radxa Dragon Q6A  (QCS6490 / 12 GB, Armbian)",
+    "rpi_hailo":   "Raspberry Pi 5 + AI HAT+ 2  (Hailo-10H 40 TOPS, 8 GB, RPi OS)",
+    "q6a_armbian": "Radxa Dragon Q6A             (QCS6490 / 12 GB, Armbian)",
 }
 
 BOARD_DEFAULT_USER: dict[str, str] = {

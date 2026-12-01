@@ -37,6 +37,12 @@ def test_board_field():
     assert s.board == "q6a_armbian"
 
 
+def test_board_values_valid():
+    for board in ("rpi_hailo", "q6a_armbian"):
+        s = Session(board=board)
+        assert s.board == board
+
+
 def test_wyoming_info_contains_host():
     s = Session(host="10.0.0.5", connected=True, ollama_model="qwen2.5:7b")
     info = s.wyoming_info()

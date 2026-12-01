@@ -1,20 +1,27 @@
 ---
-# Raspberry Pi 5 + AI HAT (Hailo-8L) pre-steps
+# Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H) pre-steps
+# Sources:
+#   raspberrypi.com/news/introducing-the-raspberry-pi-ai-hat-plus-2…
+#   hailo.ai/blog/bringing-on-device-generative-ai-to-the-pi…
+#   github.com/hailo-ai/hailo-apps (v2a_demo)
+#   hailo community forum (Whisper-Small / HailoRT 5.2.0, March 2026)
 
-- name: "SSH-Dienst aktivieren / Enable SSH service"
+- name: "SSH-Dienst aktivieren / Enable SSH"
   ansible.builtin.systemd:
     name: ssh
     enabled: true
     state: started
   failed_when: false
 
-- name: "Hailo-Installationsstatus prüfen / Check Hailo install status"
+# ── Hailo-10H base stack (HailoRT + PCIe driver) ─────────────────────────
+
+- name: "Hailo-Installationsstatus pruefen / Check Hailo install status"
   ansible.builtin.command: hailortcli fw-control identify
   register: hailo_check
   changed_when: false
   failed_when: false
 
-- name: "Hailo-8L-Paket installieren / Install Hailo-8L package"
+- name: "hailo-all installieren (Hailo-10H Treiber + Runtime) / Install hailo-all"
   ansible.builtin.apt:
     name: hailo-all
     state: present
@@ -24,13 +31,13 @@
     - hailo_check.rc != 0
   notify: "Hailo-Kernel-Modul laden / Load Hailo kernel module"
 
-- name: "Hailo-Modul-Status prüfen / Check Hailo module status"
+- name: "Hailo-Modul pruefen / Check Hailo kernel module"
   ansible.builtin.command: lsmod
   register: lsmod_out
   changed_when: false
   failed_when: false
 
-- name: "Hailo-Modul laden / Load Hailo module"
+- name: "Hailo PCIe-Modul laden / Load Hailo PCIe module"
   community.general.modprobe:
     name: hailo_pci
     state: present
@@ -39,24 +46,63 @@
     - "'hailo_pci' not in lsmod_out.stdout"
   failed_when: false
 
-- name: "Hailo-Status-Meldung / Hailo status note"
+# ── hailo-apps (Hailo voice/GenAI pipeline) ──────────────────────────────
+# hailo-apps provides: Whisper-Base HEF (5.1.1) / Whisper-Small HEF (5.2.0)
+#   and the Voice-to-Action demo pipeline (not Wyoming-compatible today).
+# It also exposes the hailo-ollama backend if installed separately.
+
+- name: "hailo-apps installieren / Install hailo-apps"
+  ansible.builtin.pip:
+    name: hailo_apps
+    state: present
+  register: hailo_apps_install
+  when: install_hailo_apps | bool
+  failed_when: false
+
+- name: "hailo-apps Installations-Ergebnis / hailo-apps install result"
   ansible.builtin.debug:
-    msg: >
-      Hailo-8L installiert / installed.
-      Aktuelle Wyoming-openWakeWord-Images nutzen CPU; Hailo-Beschleunigung
-      fuer Wake-Word ist geplant, aber noch nicht in den offiziellen Images
-      enthalten. Die Hardware ist bereit fuer kuenftige Unterstuetzung.
+    msg: >-
+      {% if hailo_apps_install is not skipped and not hailo_apps_install.failed %}
+      hailo-apps installiert / installed. Whisper-Base HEF verfuegbar.
+      Fuer Whisper-Small: HailoRT 5.2.0 erforderlich (manuell aus Hailo
+      Developer Zone installieren). Siehe:
+      community.hailo.ai/t/speech-to-text-does-not-work-well/.../19003
+      {% else %}
+      hailo-apps nicht verfuegbar (pip install fehlgeschlagen oder deaktiviert).
+      STT laeuft auf CPU via wyoming-faster-whisper (Fallback).
+      {% endif %}
+  when: install_hailo_apps | bool
 
-      Current Wyoming-openWakeWord images use CPU; Hailo acceleration for
-      wake word is planned but not yet in the official images. Hardware is
-      ready for future support.
-  when: install_hailo | bool
+# ── hailo-ollama (Hailo-10H LLM backend, ersetzt Ollama / replaces Ollama) ──
+# hailo-ollama exposes the same HTTP API as standard Ollama on port 11434
+# but runs inference on the Hailo-10H (Qwen2.5-1.5B at launch).
+# Source: raspberrypi.com AI HAT+ 2 announcement, hailo-ai/hailo-apps.
 
-- name: "GPU-Speicher minimieren (empfohlen ohne Desktop) / Minimize GPU mem"
+- name: "hailo-ollama installieren / Install hailo-ollama"
+  ansible.builtin.pip:
+    name: hailo-ollama
+    state: present
+  register: hailo_ollama_install
+  when: install_hailo_ollama | bool
+  failed_when: false
+
+- name: "hailo-ollama Ergebnis / hailo-ollama result"
+  ansible.builtin.debug:
+    msg: >-
+      {% if hailo_ollama_install is not skipped and not hailo_ollama_install.failed %}
+      hailo-ollama installiert / installed. LLM nutzt Hailo-10H (Qwen2.5-1.5B).
+      Gleiche HTTP-API wie Ollama auf Port {{ ollama_port }}.
+      {% else %}
+      hailo-ollama nicht verfuegbar. Fallback auf Standard-Ollama (CPU ARM NEON).
+      {% endif %}
+  when: install_hailo_ollama | bool
+
+# ── GPU-Speicher minimieren / Minimize GPU mem ────────────────────────────
+
+- name: "GPU-Speicher auf 16 MB setzen (headless) / Set GPU mem to 16 MB"
   ansible.builtin.lineinfile:
     path: /boot/config.txt
     regexp: "^gpu_mem="
     line: "gpu_mem=16"
     backup: true
-  when: install_hailo | bool
   failed_when: false

@@ -1,40 +1,67 @@
 ---
-# Radxa Dragon Q6A (Qualcomm QCS6490, 12 GB LPDDR5) – Armbian (Ubuntu/Debian)
+# Radxa Dragon Q6A (Qualcomm QCS6490, 12 GB LPDDR5) – Armbian
 #
-# Acceleration notes:
-#   - Hexagon 696 NPU: requires Qualcomm QNN SDK (proprietary, closed-source).
-#     Supported by onnxruntime-qnn on Windows/Android only today; not viable
-#     on a plain Linux Armbian target. Skipped.
-#   - Adreno 643L GPU / Vulkan: llama.cpp has a Vulkan backend.
-#     Mesa Turnip driver (open-source Adreno Vulkan) supports Adreno 600+.
-#     This role installs mesa-vulkan-drivers and sets OLLAMA_VGPU_ALLOW_CPU.
-#     If Vulkan enumeration succeeds, Ollama uses it; otherwise falls back
-#     to CPU (ARM NEON, 4× Kryo Gold A78 + 4× Silver A55).
-#   - STT/TTS/WakeWord: CPU-only (Cortex big.LITTLE); sufficient for small models.
-#   - 12 GB RAM allows qwen2.5:3b (or 7b with quantisation) comfortably.
+# ── Acceleration status (QCS6490 NPU) ────────────────────────────────────
+#
+# Previous claim ("NPU not usable on Armbian") was INCORRECT.  Community
+# and Qualcomm documentation confirm it works:
+#
+#   • Hexagon v68 HTP works on AArch64 Linux via QAIRT SDK 2.4x+.
+#     Source: Qualcomm QAIRT docs, QCS6490/QCM6490 target confirmed:
+#     docs.qualcomm.com/doc/80-63442-10/topic/qnn_tutorial_linux_host_linux_target_htp.html
+#
+#   • Armbian-specific: FastRPC + CDSP/ADSP firmware must come from the
+#     Radxa OS rootfs (not the default Armbian firmware); version mismatch
+#     causes "FASTRPC_IOCTL_INIT_CREATE qnn_open failed 0x80000600".
+#     Working kit: vladisUl/npu_runtime_armbian (GitHub, QAIRT 2.42.0).
+#     Source: github.com/vladisUl/npu_runtime_armbian
+#
+#   • QAIRT 2.49 on Armbian (Ubuntu 26.04) also confirmed working as of
+#     October 2026, using Qualcomm IoT PPA for the runtime package.
+#     Source: olof-astrand.medium.com (Oct 2026).
+#
+#   • Important: LLM via Ollama does NOT use the NPU; llama.cpp has no
+#     Qualcomm QNN backend.  LLM stays on CPU (ARM NEON, 4× Kryo Gold A78).
+#     Qwen2.5-3B runs fine on 12 GB in CPU mode.
+#
+#   • Whisper via ONNX Runtime + QNN EP: feasible if a QNN context binary
+#     for Whisper exists or is compiled from Qualcomm AI Hub.  This role
+#     installs the QAIRT runtime and probes the HTP; faster-whisper CPU
+#     is the automatic fallback when the probe fails.
+#
+# ── Practical stack with QCS6490 ─────────────────────────────────────────
+#
+#   Component    Backend           Notes
+#   ---------    -------           -----
+#   LLM          Ollama CPU        ARM NEON; 3B model fits in 12 GB
+#   STT          wyoming-faster-   CPU (default); ONNX+QNN EP optional
+#                whisper (CPU)
+#   Wake word    CPU               openWakeWord ONNX via Wyoming
+#   TTS          CPU               Piper ONNX via Wyoming
+#   NPU probe    QAIRT 2.4x        Installed; Whisper QNN context optional
 
 ansible_user: "ubuntu"
-
-# Docker install
 docker_install_method: "apt_repo"
 docker_apt_gpg_key: "https://download.docker.com/linux/ubuntu/gpg"
 docker_apt_repo: "https://download.docker.com/linux/ubuntu"
 docker_group: "docker"
 
-# Hailo not applicable on Q6A
 install_hailo: false
+install_hailo_ollama: false
+install_hailo_apps: false
 
-# Default stack directory
 stack_dir: "/home/ubuntu/persona-voice-stack"
 
-# Recommended models for the Q6A (12 GB)
 ollama_model: "qwen2.5:3b"
 whisper_model: "base-int8"
 piper_voice: "de_DE-thorsten-low"
-
-# Vulkan GPU offload flag for Ollama (empty string disables)
-# Set to "OLLAMA_GPU_DRIVER=vulkan" once Vulkan is confirmed working
 ollama_gpu_flag: ""
 
-# Vulkan: install Mesa Turnip and attempt detection
+# Vulkan (Adreno 643L via Mesa Turnip) for Ollama
 install_mesa_vulkan: true
+
+# QAIRT / QNN NPU runtime (opt-in): installs Qualcomm IoT PPA + QAIRT packages
+# and probes the Hexagon v68 HTP.  Set to false to skip entirely.
+install_qairt: true
+
+common_extra_packages: []

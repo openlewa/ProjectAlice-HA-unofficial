@@ -20,6 +20,7 @@ from InquirerPy.base.control import Choice
 from InquirerPy.separator import Separator
 
 from persona_installer import __version__
+from persona_installer.menus.image_build import menu_build_image
 from persona_installer.menus.install import (
     menu_install,
     menu_model_selection,
@@ -93,6 +94,7 @@ def _run_menu_loop() -> None:
                 Choice(value="install",      name="KI-Stack installieren / Install AI voice stack"),
                 Choice(value="update",       name="KI-Stack aktualisieren / Update AI stack"),
                 Choice(value="models",       name="Modelle verwalten / Manage models"),
+                Choice(value="build_image",  name="Flash-Image erstellen / Build flash image"),
                 Separator(line="\n── Dienst / Service ────────────────────────"),
                 Choice(value="service",      name="KI-Stack Dienst / AI stack service (start/stop/restart)"),
                 Choice(value="wyoming_info", name="Wyoming-Verbindungsinfos / Wyoming connection info"),
@@ -114,6 +116,8 @@ def _run_menu_loop() -> None:
             menu_update(session)
         elif action == "models":
             menu_model_selection(session)
+        elif action == "build_image":
+            menu_build_image(session)
         elif action == "service":
             menu_service(session)
         elif action == "wyoming_info":

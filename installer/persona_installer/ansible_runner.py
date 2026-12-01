@@ -31,17 +31,33 @@ class AnsibleRunner:
         cmd.append("--syntax-check")
         return self._run(cmd, inventory=None)
 
-    def run_install(self) -> int:
+    def run_install(self, local: bool = False) -> int:
         """Full install: common + voice_stack."""
-        inventory = self._write_inventory()
-        cmd = self._base_cmd(self._evars_args()) + ["--tags", "full", "--ask-become-pass"]
+        inventory = self._localhost_inventory() if local else self._write_inventory()
+        become_flag = ["--become"] if local else ["--ask-become-pass"]
+        cmd = self._base_cmd(self._evars_args()) + ["--tags", "full"] + become_flag
         return self._run(cmd, inventory=inventory)
 
-    def run_update(self) -> int:
+    def run_update(self, local: bool = False) -> int:
         """Update: re-pull Ollama model + restart Wyoming containers."""
-        inventory = self._write_inventory()
-        cmd = self._base_cmd(self._evars_args()) + ["--tags", "update", "--ask-become-pass"]
+        inventory = self._localhost_inventory() if local else self._write_inventory()
+        become_flag = ["--become"] if local else ["--ask-become-pass"]
+        cmd = self._base_cmd(self._evars_args()) + ["--tags", "update"] + become_flag
         return self._run(cmd, inventory=inventory)
+
+    def _localhost_inventory(self) -> Path:
+        """Return path to the pre-shipped localhost inventory (for local mode)."""
+        path = self.ansible_dir / "inventory_localhost.ini"
+        if not path.exists():
+            # Fallback: write a minimal localhost inventory
+            tmp = tempfile.NamedTemporaryFile(
+                mode="w", suffix=".ini", prefix="persona_local_inv_", delete=False
+            )
+            tmp.write("[persona_shell_target]\nlocalhost ansible_connection=local\n")
+            tmp.flush()
+            tmp.close()
+            return Path(tmp.name)
+        return path
 
     def run_adhoc(self, module: str, args: str) -> int:
         """Run an ad-hoc ansible command against the host."""

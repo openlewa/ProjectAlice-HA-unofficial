@@ -124,6 +124,28 @@ class TestInventoryGeneration:
         assert "board=rpi_hailo" in inv
 
 
+class TestLocalMode:
+    def test_localhost_inventory_uses_shipped_file(self, session_rpi: Session, tmp_path: Path):
+        # Create a fake inventory_localhost.ini so the runner can find it
+        fake_inv = tmp_path / "inventory_localhost.ini"
+        fake_inv.write_text("[persona_shell_target]\nlocalhost ansible_connection=local\n")
+        runner = AnsibleRunner(session_rpi, ansible_dir=tmp_path)
+        path = runner._localhost_inventory()
+        assert path.exists()
+        assert "localhost" in path.read_text()
+
+    def test_localhost_inventory_fallback(self, session_rpi: Session, tmp_path: Path):
+        # No shipped file → creates a temp one
+        runner = AnsibleRunner(session_rpi, ansible_dir=tmp_path)
+        path = runner._localhost_inventory()
+        try:
+            content = path.read_text()
+            assert "localhost" in content
+            assert "ansible_connection=local" in content
+        finally:
+            path.unlink(missing_ok=True)
+
+
 class TestEvarsArgs:
     def test_evars_contains_board(self, session_rpi: Session):
         args = AnsibleRunner(session_rpi)._evars_args()

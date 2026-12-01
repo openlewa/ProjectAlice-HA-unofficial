@@ -1,32 +1,39 @@
 ---
-# voice_stack role defaults – overridden by group_vars/<board>.yml
-
 stack_dir: "/home/{{ ansible_user }}/persona-voice-stack"
 docker_group: "docker"
 docker_install_method: "convenience_script"
 docker_apt_gpg_key: "https://download.docker.com/linux/ubuntu/gpg"
 docker_apt_repo: "https://download.docker.com/linux/ubuntu"
 
+# ── Board flags (overridden by group_vars) ───────────────────────────────
 install_hailo: false
+install_hailo_ollama: false
+install_hailo_apps: false
 install_mesa_vulkan: false
+install_qairt: false
 ollama_gpu_flag: ""
 
+# ── LLM ──────────────────────────────────────────────────────────────────
 ollama_model: "qwen2.5:3b"
 ollama_port: 11434
 ollama_install_method: "native"
 
+# ── Wyoming – Faster-Whisper (STT) ───────────────────────────────────────
 whisper_model: "tiny-int8"
 whisper_language: "de"
 wyoming_whisper_port: 10300
 wyoming_whisper_image: "rhasspy/wyoming-faster-whisper"
 
+# ── Wyoming – Piper (TTS) ────────────────────────────────────────────────
 piper_voice: "de_DE-thorsten-low"
 wyoming_piper_port: 10200
 wyoming_piper_image: "rhasspy/wyoming-piper"
 
+# ── Wyoming – openWakeWord ────────────────────────────────────────────────
 wyoming_oww_port: 10400
 wyoming_oww_image: "rhasspy/wyoming-openwakeword"
 
+# ── Service toggles ───────────────────────────────────────────────────────
 install_ollama: true
 install_whisper: true
 install_piper: true
