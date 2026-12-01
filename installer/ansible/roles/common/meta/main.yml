@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: openlewa
+  description: Base system preparation for Persona Shell targets
+  license: "GPL-3.0-or-later"
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions: [bullseye, bookworm]
+    - name: Ubuntu
+      versions: [jammy, noble]

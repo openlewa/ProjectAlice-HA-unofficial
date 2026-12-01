@@ -1,0 +1,112 @@
+---
+# home_assistant role – installs Docker and runs HA as a container
+
+- name: "OS-spezifische Vorbereitungen / OS-specific pre-steps"
+  ansible.builtin.include_tasks: "{{ target_os }}.yml"
+  when: target_os is defined
+
+- name: "Docker bereits installiert prüfen / Check if Docker is installed"
+  ansible.builtin.command: docker --version
+  register: docker_check
+  changed_when: false
+  failed_when: false
+
+- name: "Docker installieren (convenience script) / Install Docker via convenience script"
+  when:
+    - docker_check.rc != 0
+    - docker_install_method == "convenience_script"
+  block:
+    - name: "Docker-Installationsskript herunterladen / Download Docker install script"
+      ansible.builtin.get_url:
+        url: https://get.docker.com
+        dest: /tmp/get-docker.sh
+        mode: "0755"
+
+    - name: "Docker-Installationsskript ausführen / Run Docker install script"
+      ansible.builtin.command: /tmp/get-docker.sh
+      args:
+        creates: /usr/bin/docker
+
+- name: "Docker installieren (APT-Repository) / Install Docker via apt repo"
+  when:
+    - docker_check.rc != 0
+    - docker_install_method == "apt_repo"
+  block:
+    - name: "Docker GPG-Schlüssel hinzufügen / Add Docker GPG key"
+      ansible.builtin.apt_key:
+        url: "{{ docker_apt_gpg_key }}"
+        state: present
+
+    - name: "Docker APT-Repository hinzufügen / Add Docker APT repo"
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [arch={{ ansible_architecture }}]
+          {{ docker_apt_repo }}
+          {{ ansible_distribution_release }} stable
+        state: present
+        update_cache: true
+
+    - name: "Docker-Pakete installieren / Install Docker packages"
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+
+- name: "Docker-Gruppe erstellen / Ensure docker group exists"
+  ansible.builtin.group:
+    name: "{{ docker_group }}"
+    state: present
+
+- name: "Benutzer zur Docker-Gruppe hinzufügen / Add user to docker group"
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    groups: "{{ docker_group }}"
+    append: true
+
+- name: "Docker-Dienst aktivieren und starten / Enable and start Docker"
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: "HA-Konfigurationsverzeichnis erstellen / Create HA config directory"
+  ansible.builtin.file:
+    path: "{{ ha_config_dir }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0755"
+
+- name: "Home Assistant Container starten / Start Home Assistant container"
+  community.docker.docker_container:
+    name: "{{ ha_container_name }}"
+    image: "{{ ha_docker_image }}:{{ ha_version }}"
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    privileged: false
+    volumes:
+      - "{{ ha_config_dir }}:/config"
+      - "/run/dbus:/run/dbus:ro"
+    env:
+      TZ: "Europe/Berlin"
+  register: ha_container_result
+  notify: "HA Container neu starten / Restart HA container"
+
+- name: "HA-Port-Erreichbarkeit warten / Wait for HA port"
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default('localhost') }}"
+    port: "{{ ha_port }}"
+    timeout: 120
+    delay: 5
+  failed_when: false
+
+- name: "systemd-Service für HA erstellen / Create systemd service for HA"
+  ansible.builtin.template:
+    src: homeassistant.service.j2
+    dest: "/etc/systemd/system/{{ ha_systemd_service }}.service"
+    mode: "0644"
+  notify: "systemd neu laden / Reload systemd"

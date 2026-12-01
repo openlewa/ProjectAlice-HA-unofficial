@@ -1,0 +1,43 @@
+---
+# Persona Shell – main site playbook
+#
+# Tags
+#   full        – full install: common + home_assistant + persona_shell
+#   integration – integration-only install (HA already running)
+#   update      – update persona_shell role only
+#   common      – base system preparation
+#
+# Extra variables (passed by CLI or inventory):
+#   target_os               rpi_os | armbian
+#   ha_config_dir           path on target
+#   ha_version              stable | beta
+#   initial_persona         redqueen | takoma
+#   install_containment_skill  true | false
+
+- name: "Persona Shell – Ziel vorbereiten / Prepare target"
+  hosts: persona_shell_target
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: "Betriebssystem bestätigen / Confirm OS selection"
+      ansible.builtin.debug:
+        msg: >-
+          Ziel-OS: {{ target_os }}  |
+          HA-Konfig: {{ ha_config_dir }}  |
+          Persona: {{ initial_persona }}
+
+    - name: "OS-spezifische Variablen laden / Load OS-specific variables"
+      ansible.builtin.include_vars:
+        file: "group_vars/{{ target_os }}.yml"
+      when: target_os is defined
+
+  roles:
+    - role: common
+      tags: [common, full]
+
+    - role: home_assistant
+      tags: [home_assistant, full]
+
+    - role: persona_shell
+      tags: [persona_shell, integration, update, full]

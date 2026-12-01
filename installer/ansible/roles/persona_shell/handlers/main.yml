@@ -1,0 +1,7 @@
+---
+- name: "HA Container neu starten / Restart HA container"
+  community.docker.docker_container:
+    name: "{{ ha_container_name }}"
+    state: started
+    restart: true
+  failed_when: false

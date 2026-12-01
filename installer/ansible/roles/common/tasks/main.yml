@@ -1,0 +1,24 @@
+---
+# common role – base system preparation (idempotent)
+
+- name: "APT-Cache aktualisieren / Update apt cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: "Basispakete installieren / Install base packages"
+  ansible.builtin.apt:
+    name: "{{ common_base_packages + common_extra_packages }}"
+    state: present
+
+- name: "Systemzeit-Synchronisation aktivieren / Enable time sync"
+  ansible.builtin.systemd:
+    name: systemd-timesyncd
+    enabled: true
+    state: started
+  failed_when: false
+
+- name: "Swap deaktivieren (empfohlen fuer HA) / Disable swap"
+  ansible.builtin.command: swapoff -a
+  changed_when: false
+  failed_when: false

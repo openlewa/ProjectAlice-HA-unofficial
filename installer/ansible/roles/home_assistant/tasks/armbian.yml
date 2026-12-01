@@ -1,0 +1,27 @@
+---
+# Armbian pre-steps
+
+- name: "ARM-Architektur-Mapping für Docker-Repo / Map ARM arch for Docker repo"
+  ansible.builtin.set_fact:
+    # Docker repos use "armhf" / "arm64" naming
+    docker_arch: >-
+      {{
+        'arm64' if ansible_architecture in ['aarch64', 'arm64']
+        else 'armhf'
+      }}
+
+- name: "docker_apt_repo auf Arch aktualisieren / Update Docker apt repo for arch"
+  ansible.builtin.set_fact:
+    docker_apt_repo: "https://download.docker.com/linux/{{ ansible_distribution | lower }}"
+
+- name: "Armbian-Overlay Dienst prüfen / Check armbian-overlay service"
+  ansible.builtin.stat:
+    path: /usr/sbin/armbian-config
+  register: armbian_config_stat
+
+- name: "Armbian: Overlay-Interface-Warnung / Armbian overlay warning"
+  ansible.builtin.debug:
+    msg: >
+      armbian-config gefunden / found. Für Hardware-Overlays (I2C, SPI, UART)
+      bitte armbian-config manuell ausführen / run armbian-config manually.
+  when: armbian_config_stat.stat.exists

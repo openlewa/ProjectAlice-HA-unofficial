@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  author: openlewa
+  description: >
+    Deploy the Persona Shell custom integration (custom_components/alice)
+    and optional Containment Alarm Skill to a running Home Assistant instance.
+  license: "GPL-3.0-or-later"
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions: [bullseye, bookworm]
+    - name: Ubuntu
+      versions: [jammy, noble]
+
+dependencies: []

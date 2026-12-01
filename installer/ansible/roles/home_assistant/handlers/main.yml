@@ -1,0 +1,10 @@
+---
+- name: "HA Container neu starten / Restart HA container"
+  community.docker.docker_container:
+    name: "{{ ha_container_name }}"
+    state: started
+    restart: true
+
+- name: "systemd neu laden / Reload systemd"
+  ansible.builtin.systemd:
+    daemon_reload: true

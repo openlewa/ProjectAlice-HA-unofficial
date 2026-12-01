@@ -1,0 +1,20 @@
+---
+# Defaults shared across all hosts.
+# These can be overridden by host_vars, extra-vars (-e), or group_vars/rpi_os.yml etc.
+
+# Target OS guard – overridden per inventory or CLI extra-vars
+target_os: "rpi_os"
+
+# Home Assistant
+ha_config_dir: "/home/{{ ansible_user }}/homeassistant"
+ha_version: "stable"
+ha_docker_image: "ghcr.io/home-assistant/home-assistant"
+ha_container_name: "homeassistant"
+ha_port: 8123
+
+# Persona Shell
+initial_persona: "redqueen"
+install_containment_skill: true
+
+# Repo root on the control machine (resolved at runtime relative to this file)
+persona_shell_repo_root: "{{ playbook_dir | realpath + '/../..' }}"
