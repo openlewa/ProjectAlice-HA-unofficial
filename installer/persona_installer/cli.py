@@ -65,7 +65,14 @@ def cmd_check(ansible_dir: str | None) -> None:
 @click.option("--boot-path", default=None,
               help="Mounted boot partition (RPi) or rootfs (Armbian).")
 @click.option("--image", "image_path", default=None,
-              help="Armbian .img file to auto-mount (requires root; Q6A only).")
+              help="Disk image to write before flashing (.img or .img.xz). "
+                   "RPi: FAT boot via losetup -P (root) or mtools. "
+                   "Q6A: ext4 rootfs via losetup (root).")
+@click.option("--rpi-release", default="auto",
+              type=click.Choice(["auto", "trixie", "bookworm"]),
+              help="Raspberry Pi OS boot method. auto: cloud-init when user-data "
+                   "is on the boot partition, otherwise firstrun.sh. "
+                   "trixie: cloud-init NoCloud (current). bookworm: firstrun.sh.")
 @click.option("--hostname", default=None, help="Device hostname.")
 @click.option("--username", default=None, help="SSH username.")
 @click.option("--password", default=None, help="Login password.")
@@ -78,17 +85,24 @@ def cmd_check(ansible_dir: str | None) -> None:
 @click.option("--non-interactive", is_flag=True, default=False,
               help="Fail if required args are missing instead of prompting.")
 def cmd_prepare_boot(
-    board, boot_path, image_path, hostname, username,
+    board, boot_path, image_path, rpi_release, hostname, username,
     password, ssh_pubkey, wifi_ssid, wifi_password,
     wifi_country, locale, timezone, non_interactive,
 ):
     """Write headless first-boot config to boot media.
 
     \b
-    RPi (rpi_hailo):
-      Mount the FAT32 boot partition of the SD card, then:
+    RPi (rpi_hailo) – mounted boot partition (Trixie cloud-init by default):
         persona-installer prepare-boot --board rpi_hailo --boot-path /mnt/rpi-boot \\
           --hostname persona-shell --username pi --password secret
+
+    \b
+    RPi – downloaded image (.img or .img.xz), before flashing:
+        persona-installer prepare-boot --board rpi_hailo \\
+          --image ~/Downloads/raspios.img.xz --password secret
+        Root uses losetup -P. Without root, mtools (mcopy) writes the FAT
+        boot partition at the sfdisk offset. Bookworm fallback:
+        --rpi-release bookworm
 
     \b
     Armbian Q6A (q6a_armbian) – from mounted rootfs:
@@ -108,8 +122,8 @@ def cmd_prepare_boot(
         if not board:
             raise click.UsageError("--board is required in --non-interactive mode.")
         if board == "rpi_hailo":
-            if not boot_path:
-                raise click.UsageError("--boot-path required for rpi_hailo.")
+            if not boot_path and not image_path:
+                raise click.UsageError("--boot-path or --image required for rpi_hailo.")
             if not password and not ssh_pubkey:
                 raise click.UsageError("--password or --ssh-pubkey required.")
         else:  # q6a_armbian
@@ -131,6 +145,7 @@ def cmd_prepare_boot(
             board=board,
             boot_path=boot_path,
             image_path=image_path,
+            rpi_release=rpi_release,
             hostname=hostname or ("persona-shell" if board == "rpi_hailo" else "persona-shell-q6a"),
             username=username or ("pi" if board == "rpi_hailo" else "ubuntu"),
             password=password,
@@ -146,12 +161,12 @@ def cmd_prepare_boot(
 
 
 def _run_non_interactive(
-    board, boot_path, image_path,
+    board, boot_path, image_path, rpi_release,
     hostname, username, password, ssh_pubkey,
     wifi_ssid, wifi_password, wifi_country, locale, timezone,
 ) -> None:
     from pathlib import Path as _Path
-    from persona_installer.boot_prep.rpi import write_rpi_boot_config
+    from persona_installer.boot_prep.rpi import prepare_rpi_boot
     from persona_installer.boot_prep.armbian import (
         write_armbian_autoconfig,
         write_armbian_autoconfig_to_image,
@@ -160,8 +175,10 @@ def _run_non_interactive(
 
     try:
         if board == "rpi_hailo":
-            written = write_rpi_boot_config(
-                boot_path=_Path(boot_path),
+            written = prepare_rpi_boot(
+                boot_path=_Path(boot_path) if boot_path else None,
+                image_path=_Path(image_path) if image_path else None,
+                release=rpi_release or "auto",
                 hostname=hostname, username=username,
                 password=password, ssh_pubkey=ssh_pubkey,
                 wifi_ssid=wifi_ssid, wifi_password=wifi_password,

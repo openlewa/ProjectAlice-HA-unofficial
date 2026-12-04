@@ -35,7 +35,7 @@ Home Assistant läuft auf einem separaten PC; `custom_components/alice` wird per
 1. Boot-Medium flashen  (RPi Imager / Armbian Imager + EDL)
 2. Boot-Medium vorbereiten  →  persona-installer prepare-boot
                               oder install.sh (--boot-path / --image)
-3. Gerät starten  →  firstrun.sh / Armbian autoconfig läuft einmalig
+3. Gerät starten  →  cloud-init (Trixie) / firstrun.sh (Bookworm) / Armbian autoconfig
 4. SSH erreichbar  →  Ansible provisioniert den KI-Stack
 ```
 
@@ -43,39 +43,49 @@ Home Assistant läuft auf einem separaten PC; `custom_components/alice` wird per
 
 ### Boot-Medium-Vorbereitung
 
-#### Raspberry Pi OS Bookworm (Hailo-10H)
+#### Raspberry Pi OS Trixie (Debian 13, Hailo-10H) — Standard
 
-**Mechanismus:** `firstrun.sh` + `cmdline.txt`-Hook + `ssh` + `userconf.txt`
+**Mechanismus:** cloud-init NoCloud auf der FAT32-Boot-Partition, wie Raspberry Pi Imager 2.x es schreibt. Die leere Datei `ssh` wird immer zusätzlich angelegt.
 
-Raspberry Pi OS Bookworm unterstützt folgende Dateien auf der FAT32
-Boot-Partition (`bootfs`), die beim ersten Start automatisch ausgewertet werden:
+Aktuelle Images (ab 24. November 2025) enthalten bereits `meta-data`, `network-config` und `user-data`. `user-data` muss mit `#cloud-config` beginnen.
 
 | Datei | Zweck |
 |---|---|
-| `ssh` | Leere Datei; aktiviert den SSH-Daemon |
-| `userconf.txt` | `benutzername:SHA-512-Hash`; erstellt den Benutzer |
-| `firstrun.sh` | Setzt Hostname, WiFi, Locale, SSH-Key; löscht sich danach selbst |
-| `cmdline.txt` | Ergänzt um `systemd.run=/boot/firmware/firstrun.sh …`; startet das Skript |
+| `user-data` | Hostname, Benutzer (SHA-512-`passwd`), SSH-Key, Locale, Zeitzone, `enable_ssh: true` |
+| `network-config` | Netplan v2, Renderer NetworkManager; Ethernet DHCP und optional WLAN |
+| `meta-data` | `instance-id` und `local-hostname`, damit die NoCloud-Datasource läuft |
+| `ssh` | Leere Datei; SSH-Daemon an, unabhängig vom cloud-init-Pfad |
 
-**WiFi:** `wpa_supplicant.conf` funktioniert seit Bookworm **nicht mehr**.
-Bookworm nutzt NetworkManager. `firstrun.sh` schreibt beim ersten Start
-eine `.nmconnection`-Datei nach `/etc/NetworkManager/system-connections/`.
+**WLAN:** `regulatory-domain` plus `access-points` unter `wifis.wlan0`. `wpa_supplicant.conf` gilt seit Bookworm nicht mehr.
 
-**Passwort-Hash:** `openssl passwd -6` erzeugt den SHA-512-crypt-Hash für `userconf.txt`.
+**Erkennung (`--rpi-release`, Standard `auto`):**
+
+| Wert | Verhalten |
+|---|---|
+| `auto` | `user-data` / `meta-data` / `network-config` auf der Boot-Partition → cloud-init. Sonst, wenn `issue.txt` oder `/etc/os-release` Bookworm, Debian 12 oder Trixie *ohne* diese Dateien nennt (Image vom 2025-10-01) → `firstrun.sh`. Unlesbares Medium → cloud-init. |
+| `trixie` | Immer cloud-init |
+| `bookworm` | Immer `firstrun.sh` + `userconf.txt` + `cmdline.txt`-Hook |
+
+**Image vor dem Flashen** (`--image datei.img` oder `.img.xz`):
+
+- `.img.xz` wird zuerst entpackt (Nachbar-Datei ohne `.xz`).
+- Mit Root: `losetup --find --show -P`, Boot-Partition `p1` einhängen, Dateien schreiben.
+- Ohne Root: `sfdisk -d` liefert den Startsektor, Offset = Start × Sektorgröße, dann `mcopy -o -i image.img@@OFFSET`. Paket `mtools`.
+
+`--boot-path` bleibt für eine bereits geflashte, eingehängte Karte.
 
 **Quellen:**
-- RPi offizielle Headless-Doku (Bookworm):
-  [raspberrypi.com/documentation/.../headless](https://www.raspberrypi.com/documentation/computers/configuration.html#headless)
-- Sara Zan Blog (Jan 2024) – firstrun.sh + NetworkManager reverse-engineered:
-  [zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config](https://www.zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config/)
-- RPi Imager Source (cmdline.txt-Hook-Mechanismus):
-  [github.com/raspberrypi/rpi-imager](https://github.com/raspberrypi/rpi-imager)
+- Raspberry Pi, „Cloud-init on Raspberry Pi OS“ (Images vom 24.11.2025):
+  [raspberrypi.com/news/cloud-init-on-raspberry-pi-os](https://www.raspberrypi.com/news/cloud-init-on-raspberry-pi-os/)
+- Imager-Formate (`systemd` vs `cloudinit-rpi`; Bookworm und Trixie 2025-10-01 = firstrun, aktuelles Trixie = cloud-init):
+  [github.com/raspberrypi/rpi-imager …/os_customisation_formats.md](https://github.com/raspberrypi/rpi-imager/blob/main/doc/os_customisation_formats.md)
+- Bookworm-Fallback: [Headless-Doku](https://www.raspberrypi.com/documentation/computers/configuration.html#headless), [zansara.dev, Jan 2024](https://www.zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config/)
 
 **Vorgehen:**
-1. Raspberry Pi OS Bookworm 64-bit Lite mit **Raspberry Pi Imager** auf SD-Karte flashen.
-2. SD-Karte eingebunden lassen (Boot-Partition).
-3. `persona-installer prepare-boot --board rpi_hailo --boot-path /media/user/bootfs`
-4. SD-Karte auswerfen, in Pi einsetzen, starten.
+1. Aktuelles Raspberry Pi OS (64-bit Lite, Trixie) herunterladen oder mit Imager flashen.
+2. Entweder das `.img` / `.img.xz` vorbereiten oder die eingehängte Boot-Partition angeben.
+3. `persona-installer prepare-boot --board rpi_hailo --image ~/Downloads/raspios.img.xz`
+4. Mit Raspberry Pi Imager („Use custom“) flashen, einsetzen, starten.
 
 #### Armbian Autoconfig (Radxa Dragon Q6A)
 
@@ -153,7 +163,7 @@ Dann das modifizierte Image mit **Armbian Imager + EDL** flashen:
 ```
 
 **Ablauf im Control Mode (boot prep + Ansible):**
-1. `prepare-boot` → schreibt firstrun.sh / Armbian Preset
+1. `prepare-boot` → cloud-init (Trixie), firstrun.sh (Bookworm) oder Armbian-Preset
 2. Wartet auf SSH (`_wait_for_ssh`)
 3. Führt Ansible-Playbook aus
 
@@ -180,14 +190,21 @@ Neuer Menüpunkt: **Boot-Medium vorbereiten / Prepare boot media**
 #### Weg 3: CLI-Befehl prepare-boot
 
 ```bash
-# RPi – Boot-Partition eingebunden:
+# RPi Trixie – heruntergeladenes Image (root: losetup -P, sonst mtools):
 persona-installer prepare-boot \
   --board rpi_hailo \
-  --boot-path /media/user/bootfs \
+  --image ~/Downloads/raspios.img.xz \
   --hostname persona-shell \
   --username pi \
   --password geheim \
   --wifi-ssid "Heimnetz" --wifi-password "WLAN-Pass"
+
+# RPi – bereits geflashte Karte, Bookworm-Fallback:
+persona-installer prepare-boot \
+  --board rpi_hailo \
+  --boot-path /media/user/bootfs \
+  --rpi-release bookworm \
+  --hostname persona-shell --username pi --password geheim
 
 # Armbian Q6A – .img auto-einbinden (benötigt root):
 sudo persona-installer prepare-boot \
@@ -262,7 +279,7 @@ Home Assistant runs on a separate PC; `custom_components/alice` is installed via
 1. Flash boot media  (RPi Imager / Armbian Imager + EDL)
 2. Prepare boot media  →  persona-installer prepare-boot
                           or install.sh (--boot-path / --image)
-3. Boot the device  →  firstrun.sh / Armbian autoconfig runs once
+3. Boot the device  →  cloud-init (Trixie) / firstrun.sh (Bookworm) / Armbian autoconfig
 4. SSH reachable  →  Ansible provisions the AI stack
 ```
 
@@ -270,39 +287,49 @@ Home Assistant runs on a separate PC; `custom_components/alice` is installed via
 
 ### Boot media preparation
 
-#### Raspberry Pi OS Bookworm (Hailo-10H)
+#### Raspberry Pi OS Trixie (Debian 13, Hailo-10H) — default
 
-**Mechanism:** `firstrun.sh` + `cmdline.txt` hook + `ssh` + `userconf.txt`
+**Mechanism:** cloud-init NoCloud on the FAT32 boot partition, the same files Raspberry Pi Imager 2.x writes. The empty `ssh` file is always created as well.
 
-RPi OS Bookworm reads these files from the FAT32 boot partition (`bootfs`)
-at first boot:
+Current images (released 24 November 2025) already contain `meta-data`, `network-config`, and `user-data`. `user-data` must start with `#cloud-config`.
 
 | File | Purpose |
 |---|---|
-| `ssh` | Empty file; enables the SSH daemon |
-| `userconf.txt` | `username:SHA-512-hash`; creates the user account |
-| `firstrun.sh` | Sets hostname, WiFi, locale, SSH key; deletes itself |
-| `cmdline.txt` | Appended with `systemd.run=/boot/firmware/firstrun.sh …` |
+| `user-data` | Hostname, user (SHA-512 `passwd`), SSH key, locale, timezone, `enable_ssh: true` |
+| `network-config` | Netplan v2, NetworkManager renderer; Ethernet DHCP and optional Wi-Fi |
+| `meta-data` | `instance-id` and `local-hostname` so the NoCloud datasource runs |
+| `ssh` | Empty file; SSH daemon on, on every path |
 
-**WiFi:** `wpa_supplicant.conf` **no longer works** in Bookworm.
-Bookworm uses NetworkManager. `firstrun.sh` writes a `.nmconnection`
-file to `/etc/NetworkManager/system-connections/` on first boot.
+**Wi-Fi:** `regulatory-domain` and `access-points` under `wifis.wlan0`. `wpa_supplicant.conf` has not worked since Bookworm.
 
-**Password hash:** `openssl passwd -6` generates the SHA-512 crypt hash for `userconf.txt`.
+**Detection (`--rpi-release`, default `auto`):**
+
+| Value | Behaviour |
+|---|---|
+| `auto` | `user-data` / `meta-data` / `network-config` on the boot partition → cloud-init. Otherwise, if `issue.txt` or `/etc/os-release` names Bookworm, Debian 12, or Trixie *without* those files (the 2025-10-01 image) → `firstrun.sh`. Unreadable media → cloud-init. |
+| `trixie` | Always cloud-init |
+| `bookworm` | Always `firstrun.sh` + `userconf.txt` + `cmdline.txt` hook |
+
+**Image before flashing** (`--image file.img` or `.img.xz`):
+
+- `.img.xz` is decompressed first (sibling file with `.xz` removed).
+- As root: `losetup --find --show -P`, mount boot partition `p1`, write the files.
+- Without root: `sfdisk -d` supplies the start sector, offset = start × sector size, then `mcopy -o -i image.img@@OFFSET`. Requires the `mtools` package.
+
+`--boot-path` remains for an already flashed, mounted card.
 
 **Sources:**
-- RPi official headless docs (Bookworm):
-  [raspberrypi.com/documentation/.../headless](https://www.raspberrypi.com/documentation/computers/configuration.html#headless)
-- Sara Zan blog (Jan 2024) – firstrun.sh + NetworkManager reverse-engineered:
-  [zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config](https://www.zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config/)
-- RPi Imager source (cmdline.txt hook mechanism):
-  [github.com/raspberrypi/rpi-imager](https://github.com/raspberrypi/rpi-imager)
+- Raspberry Pi, “Cloud-init on Raspberry Pi OS” (images of 24 Nov 2025):
+  [raspberrypi.com/news/cloud-init-on-raspberry-pi-os](https://www.raspberrypi.com/news/cloud-init-on-raspberry-pi-os/)
+- Imager formats (`systemd` vs `cloudinit-rpi`; Bookworm and Trixie 2025-10-01 = firstrun, current Trixie = cloud-init):
+  [github.com/raspberrypi/rpi-imager …/os_customisation_formats.md](https://github.com/raspberrypi/rpi-imager/blob/main/doc/os_customisation_formats.md)
+- Bookworm fallback: [headless docs](https://www.raspberrypi.com/documentation/computers/configuration.html#headless), [zansara.dev, Jan 2024](https://www.zansara.dev/posts/2024-01-06-raspberrypi-headless-bookworm-wifi-config/)
 
 **Steps:**
-1. Flash Raspberry Pi OS Bookworm 64-bit Lite with **Raspberry Pi Imager** to SD card.
-2. Keep the SD card mounted (boot partition).
-3. `persona-installer prepare-boot --board rpi_hailo --boot-path /media/user/bootfs`
-4. Eject SD card, insert in Pi, power on.
+1. Download current Raspberry Pi OS (64-bit Lite, Trixie), or flash it with Imager.
+2. Prepare the `.img` / `.img.xz`, or point at the mounted boot partition.
+3. `persona-installer prepare-boot --board rpi_hailo --image ~/Downloads/raspios.img.xz`
+4. Flash with Raspberry Pi Imager (“Use custom”), insert, power on.
 
 #### Armbian Autoconfig (Radxa Dragon Q6A)
 
@@ -383,13 +410,20 @@ New menu: **Prepare boot media** (SSH headless).
 #### Path 3: prepare-boot command
 
 ```bash
-# RPi – boot partition mounted:
+# RPi Trixie – downloaded image (root: losetup -P, otherwise mtools):
 persona-installer prepare-boot \
   --board rpi_hailo \
-  --boot-path /media/user/bootfs \
+  --image ~/Downloads/raspios.img.xz \
   --hostname persona-shell \
   --username pi --password secret \
   --wifi-ssid "MyNet" --wifi-password "WiFiPass"
+
+# RPi – already flashed card, Bookworm fallback:
+persona-installer prepare-boot \
+  --board rpi_hailo \
+  --boot-path /media/user/bootfs \
+  --rpi-release bookworm \
+  --hostname persona-shell --username pi --password secret
 
 # Armbian Q6A – auto-mount .img (requires root):
 sudo persona-installer prepare-boot \

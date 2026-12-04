@@ -20,7 +20,7 @@ from persona_installer.boot_prep.armbian import (
     write_armbian_autoconfig,
     write_armbian_autoconfig_to_image,
 )
-from persona_installer.boot_prep.rpi import write_rpi_boot_config
+from persona_installer.boot_prep.rpi import prepare_rpi_boot
 from persona_installer.state import Session
 from persona_installer.utils import (
     BOARD_CHOICES,
@@ -189,34 +189,69 @@ def _handle_rpi(
 ) -> None:
     click.echo()
     click.secho(
-        "  RPi Boot-Partition einbinden und Pfad angeben.\n"
-        "  Mount the RPi boot partition (FAT32) and enter its path.\n"
-        "  Beispiel / Example: /media/user/bootfs  or  /mnt/rpi-boot\n",
+        "  Trixie (aktuell): cloud-init (user-data, network-config, meta-data).\n"
+        "  Bookworm / Trixie 2025-10-01: firstrun.sh. auto erkennt user-data.\n"
+        "  Current Trixie uses cloud-init. auto selects it when user-data exists.\n",
         fg="bright_black",
     )
-    click.secho(
-        "  Benötigte Partition: bootfs (FAT32, 1. Partition der SD-Karte).\n"
-        "  Nur die Boot-Partition ist erforderlich – nicht rootfs.\n"
-        "  Only the boot (FAT32) partition is needed – not rootfs.\n",
-        fg="yellow",
-    )
-
-    boot_path = inquirer.filepath(
-        message="Pfad zur eingebundenen Boot-Partition / Mounted boot partition path:",
-        default="/mnt/rpi-boot",
+    release = inquirer.select(
+        message="Raspberry Pi OS Stand / release:",
+        choices=[
+            {"name": "auto – cloud-init wenn user-data da ist, sonst firstrun.sh", "value": "auto"},
+            {"name": "trixie – cloud-init NoCloud (aktuelles Image)", "value": "trixie"},
+            {"name": "bookworm – firstrun.sh + userconf.txt", "value": "bookworm"},
+        ],
+        default="auto",
     ).execute()
 
-    if not Path(boot_path).is_dir():
-        print_error(f"Verzeichnis nicht gefunden / Directory not found: {boot_path}")
-        click.pause("  [Enter]")
-        return
+    target_kind = inquirer.select(
+        message="Ziel / Target:",
+        choices=[
+            {"name": "Bereits geflashte Karte – eingebundene Boot-Partition", "value": "mount"},
+            {"name": "Heruntergeladenes Image (.img oder .img.xz), vor dem Flashen", "value": "image"},
+        ],
+        default="mount",
+    ).execute()
+
+    boot_path = None
+    image_path = None
+    if target_kind == "image":
+        click.secho(
+            "  Root: losetup -P hängt die FAT32-Bootpartition ein.\n"
+            "  Ohne Root: mtools (mcopy) schreibt an den sfdisk-Offset.\n"
+            "  .img.xz wird zuerst entpackt.\n",
+            fg="yellow",
+        )
+        image_path = inquirer.filepath(
+            message="Pfad zur .img oder .img.xz / Image path:",
+        ).execute()
+        if not Path(image_path).is_file():
+            print_error(f"Datei nicht gefunden / File not found: {image_path}")
+            click.pause("  [Enter]")
+            return
+    else:
+        click.secho(
+            "  Benötigte Partition: bootfs (FAT32, 1. Partition der SD-Karte).\n"
+            "  Only the boot (FAT32) partition is needed – not rootfs.\n",
+            fg="yellow",
+        )
+        boot_path = inquirer.filepath(
+            message="Pfad zur eingebundenen Boot-Partition / Mounted boot partition path:",
+            default="/mnt/rpi-boot",
+        ).execute()
+        if not Path(boot_path).is_dir():
+            print_error(f"Verzeichnis nicht gefunden / Directory not found: {boot_path}")
+            click.pause("  [Enter]")
+            return
 
     click.echo()
     print_info("Schreibe Konfiguration / Writing config …")
 
     try:
-        written = write_rpi_boot_config(
-            boot_path=Path(boot_path),
+        written = prepare_rpi_boot(
+            boot_path=Path(boot_path) if boot_path else None,
+            image_path=Path(image_path) if image_path else None,
+            release=release,
             hostname=hostname,
             username=username,
             password=password,
@@ -370,10 +405,11 @@ def _print_rpi_next_steps(username: str, session: Session) -> None:
     click.echo()
     click.secho("  ── Nächste Schritte / Next steps ──", bold=True)
     click.echo(
-        "  1. SD-Karte sicher auswerfen / Safely eject the SD card.\n"
+        "  1. Image flashen oder Karte auswerfen / Flash the image or eject the card.\n"
+        "     Raspberry Pi Imager: „Use custom“. Q6A nicht hier.\n"
         "  2. In Raspberry Pi 5 einsetzen und starten / Insert and power on.\n"
-        "  3. Warte ~90 Sekunden (firstrun.sh läuft beim ersten Start) /\n"
-        "     Wait ~90 seconds (firstrun.sh runs on first boot).\n"
+        "  3. Erster Start: cloud-init (Trixie) oder firstrun.sh (Bookworm), ~90s.\n"
+        "     First boot applies cloud-init or firstrun.sh, about 90 seconds.\n"
         "  4. SSH-Verbindung testen / Test SSH connection:\n"
         f"       ssh {username}@<device-ip>\n"
         "  5. Dann Ansible-Provisionierung starten / Then run Ansible provisioning:\n"

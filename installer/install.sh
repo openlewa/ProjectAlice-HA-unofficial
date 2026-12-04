@@ -5,7 +5,8 @@
 #
 #   CONTROL MODE (default on non-ARM, or --mode=control):
 #     1. prepare-boot: writes headless first-boot config to boot media
-#        (RPi firstrun.sh, or Armbian /root/.not_logged_in_yet)
+#        (RPi cloud-init on Trixie, firstrun.sh on Bookworm,
+#         or Armbian /root/.not_logged_in_yet)
 #     2. wait-for-ssh: polls the device IP until SSH responds
 #     3. provision: runs Ansible voice_stack over SSH
 #     Skip steps 1–2 by passing --host=IP directly.
@@ -22,8 +23,13 @@
 #   --board=rpi_hailo|q6a_armbian Board type (auto-detected on the device)
 #
 #   # Boot media preparation (control mode, without --host):
-#   --boot-path=PATH              Mounted boot/rootfs partition path
-#   --image=PATH                  Armbian .img to auto-mount (requires root)
+#   --boot-path=PATH              Mounted boot (RPi) or rootfs (Armbian) path
+#   --image=PATH                  .img or .img.xz to customise before flashing
+#                                 RPi: losetup -P (root) or mtools. Q6A: losetup (root)
+#   --rpi-release=auto|trixie|bookworm
+#                                 auto: cloud-init if user-data exists, else firstrun.sh
+#                                 trixie: cloud-init NoCloud (current Raspberry Pi OS)
+#                                 bookworm: firstrun.sh + userconf.txt
 #   --hostname=NAME               Device hostname (default: persona-shell[-q6a])
 #   --username=NAME               SSH username (default: board-specific)
 #   --password=PASS               Login password
@@ -56,6 +62,7 @@ MODE=""
 BOARD=""
 BOOT_PATH=""
 IMAGE_PATH=""
+RPI_RELEASE="auto"
 HOSTNAME_OPT=""
 USERNAME_OPT=""
 PASSWORD_OPT=""
@@ -94,6 +101,7 @@ for arg in "$@"; do
         --board=*)          BOARD="${arg#*=}" ;;
         --boot-path=*)      BOOT_PATH="${arg#*=}" ;;
         --image=*)          IMAGE_PATH="${arg#*=}" ;;
+        --rpi-release=*)    RPI_RELEASE="${arg#*=}" ;;
         --hostname=*)       HOSTNAME_OPT="${arg#*=}" ;;
         --username=*)       USERNAME_OPT="${arg#*=}" ;;
         --password=*)       PASSWORD_OPT="${arg#*=}" ;;
@@ -118,6 +126,11 @@ for arg in "$@"; do
         *) die "Unknown option: $arg" ;;
     esac
 done
+
+case "$RPI_RELEASE" in
+    auto|trixie|bookworm) ;;
+    *) die "Ungültiges --rpi-release / invalid release: $RPI_RELEASE (auto|trixie|bookworm)" ;;
+esac
 
 # ── Mode / board auto-detection ───────────────────────────────────────────
 _detect_mode() {
@@ -248,6 +261,7 @@ _run_boot_prep() {
     )
     [[ -n "$BOOT_PATH"     ]] && bp_args+=("--boot-path=${BOOT_PATH}")
     [[ -n "$IMAGE_PATH"    ]] && bp_args+=("--image=${IMAGE_PATH}")
+    [[ "$BOARD" == "rpi_hailo" ]] && bp_args+=("--rpi-release=${RPI_RELEASE}")
     [[ -n "$PASSWORD_OPT"  ]] && bp_args+=("--password=${PASSWORD_OPT}")
     [[ -n "$SSH_PUBKEY_OPT" ]] && bp_args+=("--ssh-pubkey=${SSH_PUBKEY_OPT}")
     [[ -n "$WIFI_SSID"     ]] && bp_args+=("--wifi-ssid=${WIFI_SSID}" "--wifi-password=${WIFI_PASSWORD}")
@@ -308,8 +322,20 @@ if [[ "$MODE" == "control" ]]; then
                 echo ""
                 echo "  Boot-Medium vorbereiten:"
                 if [[ "$BOARD" == "rpi_hailo" ]]; then
-                    echo "  SD-Karte flashen, dann Boot-Partition einbinden und Pfad eingeben."
-                    BOOT_PATH=$(ask "Pfad zur eingebundenen Boot-Partition / boot partition path" "/mnt/rpi-boot")
+                    echo "  Trixie (aktuell): cloud-init. Bookworm: firstrun.sh."
+                    echo "  auto wählt cloud-init, wenn user-data auf der Boot-Partition liegt."
+                    echo "  Pfad zur eingebundenen Boot-Partition, oder eine .img / .img.xz."
+                    echo "  Image: root nutzt losetup -P, sonst mtools (mcopy)."
+                    IMG_OR_MOUNT=$(ask "Boot-Pfad oder .img[.xz] / boot path or image" "/mnt/rpi-boot")
+                    case "$IMG_OR_MOUNT" in
+                        *.img|*.img.xz|*.xz) IMAGE_PATH="$IMG_OR_MOUNT" ;;
+                        *) BOOT_PATH="$IMG_OR_MOUNT" ;;
+                    esac
+                    REL=$(ask "Release auto|trixie|bookworm" "auto")
+                    case "$REL" in
+                        auto|trixie|bookworm) RPI_RELEASE="$REL" ;;
+                        *) die "Ungültiges --rpi-release / invalid release: $REL" ;;
+                    esac
                 else
                     echo "  Pfad zur eingebundenen rootfs-Partition (oder .img-Datei)."
                     IMG_OR_MOUNT=$(ask "Rootfs-Pfad oder .img / rootfs path or .img" "")
@@ -335,8 +361,14 @@ if [[ "$MODE" == "control" ]]; then
         echo ""
         ok "Boot-Medium vorbereitet / Boot media prepared."
         if [[ "$BOARD" == "rpi_hailo" ]]; then
-            echo "  SD-Karte sicher auswerfen und in den Pi einsetzen, dann starten."
-            echo "  Safely eject the SD card, insert into Pi, power on."
+            if [[ -n "$IMAGE_PATH" ]]; then
+                echo "  Image mit Raspberry Pi Imager flashen („Use custom“), dann starten."
+                echo "  Flash the prepared image with Raspberry Pi Imager (Use custom), then power on."
+            else
+                echo "  SD-Karte sicher auswerfen und in den Pi einsetzen, dann starten."
+                echo "  Safely eject the SD card, insert into Pi, power on."
+            fi
+            echo "  Erster Start: cloud-init (Trixie) oder firstrun.sh (Bookworm)."
         else
             echo "  Image mit Armbian Imager im EDL-Modus auf den Q6A flashen, dann starten."
             echo "  Flash the image with Armbian Imager (EDL mode) onto Q6A, power on."
