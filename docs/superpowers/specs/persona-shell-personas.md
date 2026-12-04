@@ -226,7 +226,8 @@ Ein Gesprächsagent ist eine Conversation-Entity und wird von einer Integration 
 
 Wyoming-Dienste dürfen laut offizieller Doku auf einem anderen Gerät im LAN laufen. Das passt zu diesem Aufbau: Home Assistant bleibt auf seinem PC, der KI-Stack auf dem Q6A.
 
-- **Empfehlung:** Persona Shell als benutzerdefinierte Integration über HACS ausliefern, später eventuell im Core. Eine App ist optional und nur sinnvoll, wenn wirklich ein Container auf dem HA-Rechner laufen muss.
+- **Empfehlung:** Persona Shell als benutzerdefinierte Integration über HACS ausliefern, später eventuell im Core oder Marketplace. Eine App ist optional und nur sinnvoll, wenn wirklich ein Container auf dem HA-Rechner laufen muss.
+- **Skill-Packs:** Kein eigenes Marketplace-Paket und keine HA-App. Ein Loader in der Integration `persona_shell` lädt mitgelieferte Packs, Nutzer-Packs aus `config/persona_shell/skills/` und optional eine GitHub-URL. Mindestinhalt: `SKILL.md` (Frontmatter mit `name`, `version`, `tools`, `requires_online`), Handler, `sentences/` und personenfähige `talks/`. Die Policy prüft nur deklarierte Tools. Layout, Alice-Zuordnung und Portierliste stehen in [`../Todo.md`](../Todo.md) unter Erweiterbarkeit.
 - **KI-Dienste:** LLM, STT, TTS und Bilderkennung bleiben auf dem Q6A. Die Integration spricht sie über das Netz an, etwa Ollama und Wyoming. Den KI-Stack nicht als Apps auf dem HA-PC installieren, damit Home Assistant nicht ausgebremst wird.
 
 Quellen:
@@ -270,7 +271,7 @@ Hermes-Agent bleibt gestrichen. OpenClaw ist kein Agent von Persona Shell; eine 
 | Alice (`redqueen`) | Standard, geht ins MVP, mit Prompt und Satzpaket |
 | The Queen und White Queen | Prompts stehen in dieser Spec; Satzpakete direkt nach dem MVP, außer sie sind so klein, dass sie noch mit ins MVP passen |
 | Takoma (`takoma`) | Charakter festgehalten (freundlich, verspielt, nachdenklich, loyal, begeistert), Pack derselben Form nach dem MVP |
-| Auslieferung | Integration über HACS, optional später Core; App nur wenn ein Dienst auf dem HA-Rechner nötig ist; KI bleibt auf dem Q6A |
+| Auslieferung | Persona Shell als Integration über HACS, optional später Core oder Marketplace; Skill-Packs über eigenen Loader, nicht als eigene Integration oder App; KI bleibt auf dem Q6A |
 | Agenten-Modus | eigener leichter Modus von Persona Shell, nach dem MVP als Schritt M5 |
 
 Meilensteine (M1, M2 und M4 sind ein Vorschlag, M0, M3 und M5 sind abgestimmt):
