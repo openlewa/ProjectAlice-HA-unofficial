@@ -4,7 +4,7 @@
 
 **Ziel:** Persona Shell als Ollama-Gesprächsagent in Home Assistant; Prompt-Vorlage "Du bist {persona_name}, ...", Alice (`redqueen`) als Standard, Persona-Auswahl und Spitzname im Setup.
 
-**Architektur:** Die bestehende Integration (`custom_components/alice`) wird erweitert. Der Gesprächsagent heißt in HA "Persona Shell". Eine Persona ist ein Prompt-Template plus Satzpaket; für M1 werden nur die Prompt-Templates geliefert, Satzpakete kommen nach dem MVP. Die Watchman-Erweiterung (`watchman/`, Domain `persona_shell_watchman`) ist bereits umbenannt. Sprachmodell: **Qwen2.5 1.5B** (Gespräch), **Qwen2.5 3B** (Agenten-Modus M5).
+**Architektur:** Die bestehende Integration (`custom_components/alice`) wird erweitert. Der Gesprächsagent heißt in HA "Persona Shell". Eine Persona ist ein Prompt-Template plus Satzpaket; für M1 werden nur die Prompt-Templates geliefert, Satzpakete kommen nach dem MVP. Die Watchman-Erweiterung (`watchman/`, Domain `persona_shell_watchman`) ist bereits umbenannt. Sprachmodell: **Qwen2.5 1.5B** (Gespräch), **Qwen2.5 3B** (Agenten-Modus M5). M5 selbst (Policy-Schicht vor Tool-Aufrufen, Gedächtnis-Schichten, kein LLM-Heartbeat) steht in [`../Todo.md`](../Todo.md) und in der Persona-Spec; dieser Plan setzt es nicht um.
 
 **Technologie:** Python 3.12+, Home Assistant custom integration, HACS, pytest. LLM-Backend: **Qwen2.5 1.5B** via Ollama (Gespräch); **Qwen2.5 3B** für Agenten-Modus (M5). STT: Whisper Small. Parakeet und Gemma werden nicht eingesetzt.
 

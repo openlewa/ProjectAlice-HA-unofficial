@@ -247,6 +247,8 @@ Persona Shell bekommt einen eigenen, leichten Agenten-Modus. Er nutzt **Qwen2.5 
 | Modell | **Qwen2.5 3B** via Ollama, kurzer Kontext, kein zweites Modell. |
 | Schritte | Höchstens zwei bis drei Schritte pro Aufgabe. |
 | Risiko | Vor Schlössern, Alarm und Herd immer nachfragen und erst nach Bestätigung handeln. |
+| Policy | Das LLM schlägt Tool-Aufrufe nur vor. Fester Python-Code prüft sie gegen Erlaubtliste oder Profil (verbieten, erlaubt, nachfragen). Aktive Angriffe bleiben ausgeschlossen. Pro Sitzung nur ein Durchgang gleichzeitig. |
+| Gedächtnis | Nutzerprofil und wenige Kernfakten immer im Prompt; Tagesnotizen und Dokumente nur per SQLite-FTS5-Suche. Kein LLM-Heartbeat: HA-Automationen wecken das Modell erst, wenn deterministisch etwas anliegt. |
 | Personas | Gilt für jede Persona, laut Grundregel; der Ton folgt der aktiven Persona. |
 | Umfang | Nach dem MVP, als Schritt M5. |
 
@@ -259,7 +261,7 @@ Festes Werkzeugset:
 | HA-Szenen und Automationen | Szenen starten, Automationen schalten |
 | Watchman | Watchman im Rahmen der gemeinsamen Regeln |
 
-Hermes-Agent und OpenClaw sind aus dem Plan gestrichen. Qwen2.5 3B ist für einfache Werkzeugaufrufe mit kurzem Kontext ausreichend; ein langer Kontext würde den RAM des Q6A sprengen. Parakeet (STT) und Gemma werden nicht eingesetzt.
+Hermes-Agent bleibt gestrichen. OpenClaw ist kein Agent von Persona Shell; eine optionale, standardmäßig ausgeschaltete MCP-Brücke (OpenClaw als Client des Home-Assistant-MCP-Servers) steht in der Roadmap unter Erweiterbarkeit. Qwen2.5 3B ist für einfache Werkzeugaufrufe mit kurzem Kontext ausreichend; ein langer Kontext würde den RAM des Q6A sprengen. Parakeet (STT) und Gemma werden nicht eingesetzt.
 
 ## Umfang und Meilensteine
 
@@ -280,4 +282,4 @@ Meilensteine (M1, M2 und M4 sind ein Vorschlag, M0, M3 und M5 sind abgestimmt):
 | M2 | Stimmungsmodul aus HA-Ereignissen, Gedächtnis, Spitzname bei der Einrichtung |
 | M3 | Fallback-Kette ohne LLM mit Persona-Vorlagen, wenn der Q6A ausfällt |
 | M4 | Ungefragtes Reden (Aus, Wichtig, Gesprächig, Ruhezeit) und Watchman |
-| M5 | Agenten-Modus, nach dem MVP; danach Packs für The Queen, White Queen und Takoma |
+| M5 | Agenten-Modus nach dem MVP: Policy-Schicht vor Tool-Aufrufen, Gedächtnis in Schichten, kein LLM-Heartbeat; danach Packs für The Queen, White Queen und Takoma |
