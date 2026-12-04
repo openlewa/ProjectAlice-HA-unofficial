@@ -19,8 +19,8 @@
 #
 # Tags
 #   full        – full install: common + voice_stack
-#   voice       – voice_stack role only (Wyoming containers + Ollama)
-#   update      – update containers and re-pull Ollama model
+#   voice       – voice_stack role only (native Wyoming units + Ollama)
+#   update      – upgrade the Wyoming venvs and re-pull the Ollama model
 #   common      – base system preparation only
 #
 # Required extra-vars (passed by CLI or inventory):

@@ -5,29 +5,29 @@
 # Target board (overridden per inventory or CLI):  rpi_hailo | q6a_armbian
 board: "rpi_hailo"
 
-# Directory on the target where the voice stack lives
-stack_dir: "/home/{{ ansible_user }}/persona-voice-stack"
+# Native stack root. Services are systemd units under this tree, each with
+# its own venv: {{ stack_dir }}/<service>/{venv,data}
+stack_dir: "/opt/persona-shell"
+persona_user: "persona"
 
-# ── LLM (Ollama) ──────────────────────────────────────────────────────────
+# ── LLM (Ollama or hailo-ollama) ──────────────────────────────────────────
 ollama_model: "qwen2.5:3b"
 ollama_port: 11434
-# Install Ollama as a native systemd service (not in Docker) for better GPU access
-ollama_install_method: "native"
 
 # ── Wyoming – Faster-Whisper (STT) ────────────────────────────────────────
 whisper_model: "tiny-int8"
 whisper_language: "de"
 wyoming_whisper_port: 10300
-wyoming_whisper_image: "rhasspy/wyoming-faster-whisper"
+wyoming_whisper_package: "wyoming-faster-whisper"
 
 # ── Wyoming – Piper (TTS) ─────────────────────────────────────────────────
 piper_voice: "de_DE-thorsten-low"
 wyoming_piper_port: 10200
-wyoming_piper_image: "rhasspy/wyoming-piper"
+wyoming_piper_package: "wyoming-piper"
 
 # ── Wyoming – openWakeWord ────────────────────────────────────────────────
 wyoming_oww_port: 10400
-wyoming_oww_image: "rhasspy/wyoming-openwakeword"
+wyoming_oww_package: "wyoming-openwakeword"
 
 # ── Feature toggles ───────────────────────────────────────────────────────
 install_ollama: true

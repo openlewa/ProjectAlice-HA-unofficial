@@ -155,13 +155,13 @@ _set_board_defaults() {
     case "$BOARD" in
         rpi_hailo)
             [[ -z "$OLLAMA_MODEL" ]] && OLLAMA_MODEL="qwen2.5:1.5b"
-            [[ -z "$STACK_DIR"    ]] && STACK_DIR="/home/pi/persona-voice-stack"
+            [[ -z "$STACK_DIR"    ]] && STACK_DIR="/opt/persona-shell"
             [[ -z "$USERNAME_OPT" ]] && USERNAME_OPT="pi"
             [[ -z "$HOSTNAME_OPT" ]] && HOSTNAME_OPT="persona-shell"
             ;;
         q6a_armbian)
             [[ -z "$OLLAMA_MODEL" ]] && OLLAMA_MODEL="qwen2.5:3b"
-            [[ -z "$STACK_DIR"    ]] && STACK_DIR="/home/ubuntu/persona-voice-stack"
+            [[ -z "$STACK_DIR"    ]] && STACK_DIR="/opt/persona-shell"
             [[ -z "$USERNAME_OPT" ]] && USERNAME_OPT="ubuntu"
             [[ -z "$HOSTNAME_OPT" ]] && HOSTNAME_OPT="persona-shell-q6a"
             ;;

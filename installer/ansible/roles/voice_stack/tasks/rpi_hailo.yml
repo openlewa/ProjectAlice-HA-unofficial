@@ -38,12 +38,11 @@
   failed_when: false
 
 - name: "Hailo PCIe-Modul laden / Load Hailo PCIe module"
-  community.general.modprobe:
-    name: hailo_pci
-    state: present
+  ansible.builtin.command: modprobe hailo_pci
   when:
     - install_hailo | bool
     - "'hailo_pci' not in lsmod_out.stdout"
+  changed_when: true
   failed_when: false
 
 # ── hailo-apps (Hailo voice/GenAI pipeline) ──────────────────────────────
@@ -51,10 +50,18 @@
 #   and the Voice-to-Action demo pipeline (not Wyoming-compatible today).
 # It also exposes the hailo-ollama backend if installed separately.
 
+- name: "hailo-apps Virtualenv / Create hailo-apps venv"
+  ansible.builtin.command:
+    cmd: "{{ persona_venv_command }} --system-site-packages {{ stack_dir }}/hailo/venv"
+    creates: "{{ stack_dir }}/hailo/venv/bin/python"
+  when: install_hailo_apps | bool
+
 - name: "hailo-apps installieren / Install hailo-apps"
   ansible.builtin.pip:
     name: hailo_apps
     state: present
+    virtualenv: "{{ stack_dir }}/hailo/venv"
+    virtualenv_site_packages: true
   register: hailo_apps_install
   when: install_hailo_apps | bool
   failed_when: false
@@ -78,30 +85,71 @@
 # but runs inference on the Hailo-10H (Qwen2.5-1.5B at launch).
 # Source: raspberrypi.com AI HAT+ 2 announcement, hailo-ai/hailo-apps.
 
-- name: "hailo-ollama installieren / Install hailo-ollama"
+- name: "hailo-ollama Virtualenv / Create hailo-ollama venv"
+  ansible.builtin.command:
+    cmd: "{{ persona_venv_command }} --system-site-packages {{ stack_dir }}/hailo-ollama/venv"
+    creates: "{{ stack_dir }}/hailo-ollama/venv/bin/python"
+  when: install_hailo_ollama | bool
+
+- name: "hailo-ollama per pip installieren / pip install hailo-ollama"
   ansible.builtin.pip:
     name: hailo-ollama
     state: present
+    virtualenv: "{{ stack_dir }}/hailo-ollama/venv"
+    virtualenv_site_packages: true
   register: hailo_ollama_install
   when: install_hailo_ollama | bool
   failed_when: false
 
+- name: "hailo-ollama Binaer suchen / Locate hailo-ollama binary"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ stack_dir }}/hailo-ollama/venv/bin/hailo-ollama"
+    - /usr/bin/hailo-ollama
+    - /usr/local/bin/hailo-ollama
+  register: hailo_ollama_bins
+  when: install_hailo_ollama | bool
+
+- name: "hailo-ollama Pfad merken / Remember hailo-ollama path"
+  ansible.builtin.set_fact:
+    hailo_ollama_executable: >-
+      {{
+        (
+          hailo_ollama_bins.results
+          | selectattr('stat.exists')
+          | selectattr('stat.executable')
+          | map(attribute='item')
+          | list
+          | first
+        ) | default('', true)
+      }}
+  when: install_hailo_ollama | bool
+
 - name: "hailo-ollama Ergebnis / hailo-ollama result"
   ansible.builtin.debug:
     msg: >-
-      {% if hailo_ollama_install is not skipped and not hailo_ollama_install.failed %}
-      hailo-ollama installiert / installed. LLM nutzt Hailo-10H (Qwen2.5-1.5B).
-      Gleiche HTTP-API wie Ollama auf Port {{ ollama_port }}.
+      {% if hailo_ollama_executable | default('') | length > 0 %}
+      hailo-ollama: {{ hailo_ollama_executable }}.
+      systemd-Unit bindet OLLAMA_HOST=0.0.0.0:{{ ollama_port }}
+      (Upstream-Default ist Port 8000). HEF-Modelle, kein `ollama pull`.
+      Quelle: hailo-ai/hailo_model_zoo_genai docs/USAGE.rst
       {% else %}
-      hailo-ollama nicht verfuegbar. Fallback auf Standard-Ollama (CPU ARM NEON).
+      hailo-ollama nicht verfuegbar (weder pip noch /usr/bin).
+      Fallback auf Standard-Ollama (CPU, oder Vulkan falls vorhanden).
       {% endif %}
   when: install_hailo_ollama | bool
 
 # ── GPU-Speicher minimieren / Minimize GPU mem ────────────────────────────
 
+- name: "Boot-config finden / Find boot config"
+  ansible.builtin.stat:
+    path: /boot/firmware/config.txt
+  register: persona_firmware_config
+
 - name: "GPU-Speicher auf 16 MB setzen (headless) / Set GPU mem to 16 MB"
   ansible.builtin.lineinfile:
-    path: /boot/config.txt
+    path: "{{ '/boot/firmware/config.txt' if persona_firmware_config.stat.exists else '/boot/config.txt' }}"
     regexp: "^gpu_mem="
     line: "gpu_mem=16"
     backup: true

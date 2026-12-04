@@ -25,6 +25,26 @@ bis das Gerät erreichbar ist, und provisioniert dann den KI-Stack per Ansible.
 | wyoming-openwakeword | Wyoming | 10400 |
 | Ollama / hailo-ollama (Qwen LLM) | HTTP REST | 11434 |
 
+Die Dienste laufen **nativ als systemd-Units**, jeder Wyoming-Dienst in einem eigenen venv unter `/opt/persona-shell/<dienst>/venv`. Container und zusätzliche Ansible-Collections werden nicht installiert.
+
+| Unit | Paket (pip) | Startbefehl |
+|---|---|---|
+| `wyoming-faster-whisper` | `wyoming-faster-whisper` | `--stt-library faster-whisper --model … --uri tcp://0.0.0.0:10300 --data-dir/--download-dir` |
+| `wyoming-piper` | `wyoming-piper` (Python ≥ 3.10) | `--voice … --uri tcp://0.0.0.0:10200 --data-dir/--download-dir` |
+| `wyoming-openwakeword` | `wyoming-openwakeword` | `--uri tcp://0.0.0.0:10400 --custom-model-dir` |
+| `ollama` | offizielles `install.sh` | systemd-Unit von Ollama, Drop-in `OLLAMA_HOST=0.0.0.0:11434` |
+| `hailo-ollama` | Binärdatei, falls vorhanden | `OLLAMA_HOST=0.0.0.0:11434` (Upstream-Default ist Port 8000) |
+
+Systembenutzer ist `persona` (nologin). Modell- und Stimmdateien liegen in `/opt/persona-shell/<dienst>/data`.
+
+**Python:** Trixie liefert 3.13, das alle drei Pakete ausweisen. `wyoming-piper` verlangt ≥ 3.10; die Classifier enden bei 3.13. Liegt das System-Python ausserhalb 3.10–3.13 (zum Beispiel 3.14 auf neuerem Ubuntu/Armbian), installiert die Rolle [uv](https://github.com/astral-sh/uv) und baut die venvs mit CPython 3.12. Ein deadsnakes-PPA wird nicht verwendet.
+
+**Hailo / QAIRT** bleiben native Pakete: `hailo-all` (apt), `hailo_apps` im venv mit `--system-site-packages`, QAIRT-Probe auf dem Q6A. Fehlt `hailo-ollama`, startet die Rolle das normale Ollama. STT bleibt `wyoming-faster-whisper` (CPU), solange es keine Wyoming-Brücke für das Hailo-HEF gibt.
+
+Logs: `journalctl -u wyoming-faster-whisper` (analog piper, openwakeword, ollama, hailo-ollama).
+
+Quellen: [OHF-Voice/wyoming-faster-whisper](https://github.com/OHF-Voice/wyoming-faster-whisper), [OHF-Voice/wyoming-piper](https://github.com/OHF-Voice/wyoming-piper), [rhasspy/wyoming-openwakeword](https://github.com/rhasspy/wyoming-openwakeword), [hailo_model_zoo_genai USAGE.rst](https://github.com/hailo-ai/hailo_model_zoo_genai/blob/main/docs/USAGE.rst).
+
 Home Assistant läuft auf einem separaten PC; `custom_components/alice` wird per HACS installiert.
 
 ---
@@ -268,6 +288,26 @@ availability, then provisions the AI stack via Ansible.
 
 **Services after install:** wyoming-faster-whisper :10300, wyoming-piper :10200,
 wyoming-openwakeword :10400, Ollama / hailo-ollama :11434.
+
+Services run **natively as systemd units**. Each Wyoming service has its own venv at `/opt/persona-shell/<service>/venv`. No containers are installed, and no extra Ansible collections are required.
+
+| Unit | pip package | Command |
+|---|---|---|
+| `wyoming-faster-whisper` | `wyoming-faster-whisper` | `--stt-library faster-whisper --model … --uri tcp://0.0.0.0:10300 --data-dir/--download-dir` |
+| `wyoming-piper` | `wyoming-piper` (Python ≥ 3.10) | `--voice … --uri tcp://0.0.0.0:10200 --data-dir/--download-dir` |
+| `wyoming-openwakeword` | `wyoming-openwakeword` | `--uri tcp://0.0.0.0:10400 --custom-model-dir` |
+| `ollama` | official `install.sh` | upstream unit plus drop-in `OLLAMA_HOST=0.0.0.0:11434` |
+| `hailo-ollama` | binary, when present | `OLLAMA_HOST=0.0.0.0:11434` (upstream default port is 8000) |
+
+The system user is `persona` (`nologin`). Models and voices download into `/opt/persona-shell/<service>/data`.
+
+**Python:** Trixie ships 3.13, which all three packages declare. `wyoming-piper` requires ≥ 3.10; classifiers stop at 3.13. If the system Python is outside 3.10–3.13 (for example 3.14 on a newer Ubuntu/Armbian), the role installs [uv](https://github.com/astral-sh/uv) and builds the venvs with CPython 3.12. No deadsnakes PPA.
+
+**Hailo / QAIRT** stay native: `hailo-all` from apt, `hailo_apps` in a venv with `--system-site-packages`, and the QAIRT probe on the Q6A. If `hailo-ollama` is missing, the role starts stock Ollama. STT stays `wyoming-faster-whisper` on CPU until a Wyoming bridge for the Hailo HEF exists.
+
+Logs: `journalctl -u wyoming-faster-whisper` (same for piper, openwakeword, ollama, hailo-ollama).
+
+Sources: [OHF-Voice/wyoming-faster-whisper](https://github.com/OHF-Voice/wyoming-faster-whisper), [OHF-Voice/wyoming-piper](https://github.com/OHF-Voice/wyoming-piper), [rhasspy/wyoming-openwakeword](https://github.com/rhasspy/wyoming-openwakeword), [hailo_model_zoo_genai USAGE.rst](https://github.com/hailo-ai/hailo_model_zoo_genai/blob/main/docs/USAGE.rst).
 
 Home Assistant runs on a separate PC; `custom_components/alice` is installed via HACS.
 

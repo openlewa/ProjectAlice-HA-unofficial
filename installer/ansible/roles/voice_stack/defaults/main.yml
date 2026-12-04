@@ -1,9 +1,17 @@
 ---
-stack_dir: "/home/{{ ansible_user }}/persona-voice-stack"
-docker_group: "docker"
-docker_install_method: "convenience_script"
-docker_apt_gpg_key: "https://download.docker.com/linux/ubuntu/gpg"
-docker_apt_repo: "https://download.docker.com/linux/ubuntu"
+# Native install root. Each Wyoming service lives in its own venv:
+#   {{ stack_dir }}/<whisper|piper|openwakeword>/venv
+#   {{ stack_dir }}/<service>/data   (model / voice downloads)
+stack_dir: "/opt/persona-shell"
+persona_user: "persona"
+persona_group: "persona"
+
+# CPython range published by the Wyoming packages (piper requires >= 3.10;
+# classifiers stop at 3.13). Outside that range the role installs uv and
+# builds the venvs with CPython 3.12.
+persona_python_min: "3.10"
+persona_python_max_exclusive: "3.14"
+persona_uv_python: "3.12"
 
 # ── Board flags (overridden by group_vars) ───────────────────────────────
 install_hailo: false
@@ -16,22 +24,21 @@ ollama_gpu_flag: ""
 # ── LLM ──────────────────────────────────────────────────────────────────
 ollama_model: "qwen2.5:3b"
 ollama_port: 11434
-ollama_install_method: "native"
 
 # ── Wyoming – Faster-Whisper (STT) ───────────────────────────────────────
 whisper_model: "tiny-int8"
 whisper_language: "de"
 wyoming_whisper_port: 10300
-wyoming_whisper_image: "rhasspy/wyoming-faster-whisper"
+wyoming_whisper_package: "wyoming-faster-whisper"
 
 # ── Wyoming – Piper (TTS) ────────────────────────────────────────────────
 piper_voice: "de_DE-thorsten-low"
 wyoming_piper_port: 10200
-wyoming_piper_image: "rhasspy/wyoming-piper"
+wyoming_piper_package: "wyoming-piper"
 
 # ── Wyoming – openWakeWord ────────────────────────────────────────────────
 wyoming_oww_port: 10400
-wyoming_oww_image: "rhasspy/wyoming-openwakeword"
+wyoming_oww_package: "wyoming-openwakeword"
 
 # ── Service toggles ───────────────────────────────────────────────────────
 install_ollama: true

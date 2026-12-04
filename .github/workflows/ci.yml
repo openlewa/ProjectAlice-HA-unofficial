@@ -67,6 +67,14 @@ jobs:
       - name: Run installer tests
         working-directory: installer
         run: python -m pytest tests -q
+      - name: Reject Docker and community.docker
+        working-directory: installer
+        run: |
+          if grep -RInE 'community\.docker|docker-compose|get\.docker\.com|docker-ce' \
+              ansible persona_installer install.sh README.md; then
+            echo "Docker must not return to the installer"
+            exit 1
+          fi
       - name: Verify install.sh syntax
         working-directory: installer
         run: bash -n install.sh

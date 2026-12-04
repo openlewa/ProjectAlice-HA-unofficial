@@ -10,7 +10,12 @@ from persona_installer.state import Session
 from persona_installer.utils import abort_if_not_connected, print_info
 
 
-_COMPOSE_CMD = "docker compose -f {stack_dir}/docker-compose.yml"
+_UNIT = {
+    "whisper": "wyoming-faster-whisper",
+    "piper": "wyoming-piper",
+    "openwakeword": "wyoming-openwakeword",
+    "ollama": "ollama",
+}
 
 
 def menu_logs(session: Session) -> None:
@@ -47,10 +52,9 @@ def menu_logs(session: Session) -> None:
     if source == "system":
         cmd = f"journalctl -n {lines} --no-pager"
     elif source == "ollama":
-        cmd = f"journalctl -u ollama -n {lines} --no-pager"
+        cmd = f"journalctl -u hailo-ollama -u ollama -n {lines} --no-pager"
     else:
-        compose = _COMPOSE_CMD.format(stack_dir=session.stack_dir)
-        cmd = f"{compose} logs {source} --tail {lines}"
+        cmd = f"journalctl -u {_UNIT[source]} -n {lines} --no-pager"
 
     print_info("Hole Protokolle … / Fetching logs …")
     runner = AnsibleRunner(session)

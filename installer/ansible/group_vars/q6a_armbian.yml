@@ -41,16 +41,12 @@
 #   NPU probe    QAIRT 2.4x        Installed; Whisper QNN context optional
 
 ansible_user: "ubuntu"
-docker_install_method: "apt_repo"
-docker_apt_gpg_key: "https://download.docker.com/linux/ubuntu/gpg"
-docker_apt_repo: "https://download.docker.com/linux/ubuntu"
-docker_group: "docker"
 
 install_hailo: false
 install_hailo_ollama: false
 install_hailo_apps: false
 
-stack_dir: "/home/ubuntu/persona-voice-stack"
+stack_dir: "/opt/persona-shell"
 
 ollama_model: "qwen2.5:3b"
 whisper_model: "base-int8"

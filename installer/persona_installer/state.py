@@ -19,7 +19,7 @@ class Session:
     board: Optional[str] = None
 
     # ── AI stack configuration ──────────────────────────────────────────
-    stack_dir: str = "/home/pi/persona-voice-stack"
+    stack_dir: str = "/opt/persona-shell"
     ollama_model: str = "qwen2.5:3b"
     whisper_model: str = "tiny-int8"
     piper_voice: str = "de_DE-thorsten-low"

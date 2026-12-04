@@ -7,6 +7,4 @@ warn_list:
   # shared across roles via group_vars/all.yml and CLI extra-vars.
   - var-naming[no-role-prefix]
 
-skip_list:
-  # community.docker / community.general not installed in CI lint run
-  - schema[tasks]
+# No Ansible collections. Docker and community.general.modprobe are not used.

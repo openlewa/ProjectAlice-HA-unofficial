@@ -31,8 +31,8 @@ BOARD_DEFAULT_USER: dict[str, str] = {
 }
 
 BOARD_DEFAULT_STACK_DIR: dict[str, str] = {
-    "rpi_hailo":   "/home/pi/persona-voice-stack",
-    "q6a_armbian": "/home/ubuntu/persona-voice-stack",
+    "rpi_hailo":   "/opt/persona-shell",
+    "q6a_armbian": "/opt/persona-shell",
 }
 
 # ── LLM models ───────────────────────────────────────────────────────────

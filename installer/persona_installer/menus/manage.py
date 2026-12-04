@@ -14,13 +14,27 @@ from persona_installer.utils import (
     print_success,
 )
 
-_COMPOSE_CMD = "docker compose -f {stack_dir}/docker-compose.yml"
+# Native systemd units. ollama and hailo-ollama are optional; only units
+# that are installed are touched.
+_WYOMING_UNITS = (
+    "wyoming-faster-whisper",
+    "wyoming-piper",
+    "wyoming-openwakeword",
+)
+_LLM_UNITS = ("ollama", "hailo-ollama")
 
 
-def _run_compose(session: Session, subcmd: str) -> int:
-    runner = AnsibleRunner(session)
-    compose = _COMPOSE_CMD.format(stack_dir=session.stack_dir)
-    return runner.run_adhoc("ansible.builtin.shell", f"{compose} {subcmd}")
+def _systemctl(session: Session, action: str) -> int:
+    units = " ".join(_WYOMING_UNITS + _LLM_UNITS)
+    if action == "status":
+        cmd = f"systemctl status {units} --no-pager || true"
+    else:
+        cmd = (
+            "for u in "
+            + " ".join(_WYOMING_UNITS + _LLM_UNITS)
+            + f"; do systemctl cat \"$u\" >/dev/null 2>&1 && systemctl {action} \"$u\"; done"
+        )
+    return AnsibleRunner(session).run_adhoc("ansible.builtin.shell", cmd)
 
 
 def menu_service(session: Session) -> None:
@@ -34,11 +48,10 @@ def menu_service(session: Session) -> None:
     action = inquirer.select(
         message="Aktion / Action:",
         choices=[
-            Choice(value="up -d",   name="Starten / Start  (Wyoming-Dienste)"),
+            Choice(value="start",   name="Starten / Start"),
             Choice(value="stop",    name="Stoppen / Stop"),
             Choice(value="restart", name="Neu starten / Restart"),
-            Choice(value="ps",      name="Status anzeigen / Show status"),
-            Choice(value="ollama",  name="Ollama-Status / Ollama status"),
+            Choice(value="status",  name="Status anzeigen / Show status"),
             Choice(value=None,      name="Zurück / Back"),
         ],
     ).execute()
@@ -46,14 +59,7 @@ def menu_service(session: Session) -> None:
     if action is None:
         return
 
-    if action == "ollama":
-        runner = AnsibleRunner(session)
-        rc = runner.run_adhoc(
-            "ansible.builtin.shell",
-            "systemctl status ollama --no-pager || ollama --version",
-        )
-    else:
-        rc = _run_compose(session, action)
+    rc = _systemctl(session, action)
 
     if rc == 0:
         print_success(f"Aktion '{action}' erfolgreich / successful.")

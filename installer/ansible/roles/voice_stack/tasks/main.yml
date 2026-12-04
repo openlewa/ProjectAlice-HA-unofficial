@@ -1,118 +1,319 @@
 ---
-# voice_stack role – install and configure the local AI voice stack
+# voice_stack role – native systemd services (no Docker)
 
-# ── Board-specific preparation ────────────────────────────────────────────
+# ── Python interpreter ────────────────────────────────────────────────────
+# Trixie ships 3.13, which all three Wyoming packages declare.
+# piper requires >= 3.10. Classifiers stop at 3.13, and several wheels
+# (av, onnxruntime) do not exist for 3.14 yet. Only then do we install uv
+# and pin CPython 3.12. No deadsnakes PPA.
+
+- name: "System-Python lesen / Read system Python"
+  ansible.builtin.command: >-
+    python3 -c "import sys; print('%d.%d' % sys.version_info[:2])"
+  register: persona_py_version
+  changed_when: false
+  tags: [full, voice]
+
+- name: "Python-Bereich festlegen / Decide Python interpreter"
+  ansible.builtin.set_fact:
+    persona_use_system_python: >-
+      {{
+        persona_py_version.stdout is version(persona_python_min, '>=')
+        and persona_py_version.stdout is version(persona_python_max_exclusive, '<')
+      }}
+  tags: [full, voice]
+
+- name: "uv installieren (nur ausserhalb 3.10–3.13) / Install uv outside 3.10–3.13"
+  when: not persona_use_system_python | bool
+  tags: [full, voice]
+  block:
+    - name: "uv-Installer herunterladen / Download uv installer"
+      ansible.builtin.get_url:
+        url: https://astral.sh/uv/install.sh
+        dest: /tmp/uv-install.sh
+        mode: "0755"
+
+    - name: "uv nach /usr/local/bin installieren / Install uv"
+      ansible.builtin.command: /bin/sh /tmp/uv-install.sh
+      args:
+        creates: /usr/local/bin/uv
+      environment:
+        UV_UNMANAGED_INSTALL: /usr/local/bin
+
+- name: "venv-Befehl setzen / Set venv command"
+  ansible.builtin.set_fact:
+    persona_venv_command: >-
+      {{
+        'python3 -m venv'
+        if persona_use_system_python | bool
+        else 'uv venv --python ' ~ persona_uv_python
+      }}
+  tags: [full, voice]
+
+# ── Service account and directories ───────────────────────────────────────
+
+- name: "Systemgruppe persona / Create persona group"
+  ansible.builtin.group:
+    name: "{{ persona_group }}"
+    system: true
+    state: present
+  tags: [full, voice]
+
+- name: "Systembenutzer persona / Create persona user"
+  ansible.builtin.user:
+    name: "{{ persona_user }}"
+    group: "{{ persona_group }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ stack_dir }}"
+    create_home: false
+    state: present
+  tags: [full, voice]
+
+- name: "Stack-Wurzel anlegen / Create stack root"
+  ansible.builtin.file:
+    path: "{{ stack_dir }}"
+    state: directory
+    owner: "{{ persona_user }}"
+    group: "{{ persona_group }}"
+    mode: "0755"
+  tags: [full, voice]
+
+# ── Board-specific preparation (Hailo / QAIRT), still native ─────────────
 
 - name: "Board-spezifische Vorbereitung / Board-specific setup"
   ansible.builtin.include_tasks: "{{ board }}.yml"
   when: board is defined
   tags: [full, voice]
 
-# ── Docker ────────────────────────────────────────────────────────────────
-
-- name: "Docker-Installationsstatus prüfen / Check Docker install status"
-  ansible.builtin.command: docker --version
-  register: docker_check
-  changed_when: false
+- name: "Geraetegruppen pruefen / Check device groups"
+  ansible.builtin.getent:
+    database: group
+    key: "{{ item }}"
+  loop:
+    - video
+    - render
+    - hailo
+  register: persona_device_groups
   failed_when: false
   tags: [full, voice]
 
-- name: "Docker via Convenience-Script installieren / Install Docker via convenience script"
-  tags: [full, voice]
-  when:
-    - docker_check.rc != 0
-    - docker_install_method == "convenience_script"
-  block:
-    - name: "Docker-Script herunterladen / Download Docker script"
-      ansible.builtin.get_url:
-        url: https://get.docker.com
-        dest: /tmp/get-docker.sh
-        mode: "0755"
-
-    - name: "Docker-Script ausfuehren / Run Docker script"
-      ansible.builtin.command: /tmp/get-docker.sh
-      args:
-        creates: /usr/bin/docker
-
-- name: "Docker via APT-Repository installieren / Install Docker via APT repo"
-  tags: [full, voice]
-  when:
-    - docker_check.rc != 0
-    - docker_install_method == "apt_repo"
-  block:
-    - name: "Docker GPG-Schluessel hinzufuegen / Add Docker GPG key"
-      ansible.builtin.apt_key:
-        url: "{{ docker_apt_gpg_key }}"
-        state: present
-
-    - name: "Docker APT-Repository hinzufuegen / Add Docker APT repo"
-      ansible.builtin.apt_repository:
-        repo: >-
-          deb [arch={{ ansible_architecture }}]
-          {{ docker_apt_repo }}
-          {{ ansible_distribution_release }} stable
-        state: present
-        update_cache: true
-
-    - name: "Docker-Pakete installieren / Install Docker packages"
-      ansible.builtin.apt:
-        name:
-          - docker-ce
-          - docker-ce-cli
-          - containerd.io
-          - docker-buildx-plugin
-          - docker-compose-plugin
-        state: present
-
-- name: "Docker-Gruppe erstellen / Ensure docker group exists"
-  ansible.builtin.group:
-    name: "{{ docker_group }}"
-    state: present
-  tags: [full, voice]
-
-- name: "Benutzer zur Docker-Gruppe hinzufuegen / Add user to docker group"
+- name: "persona in Geraetegruppen / Add persona to device groups"
   ansible.builtin.user:
-    name: "{{ ansible_user }}"
-    groups: "{{ docker_group }}"
+    name: "{{ persona_user }}"
+    groups: >-
+      {{
+        persona_device_groups.results
+        | selectattr('ansible_facts', 'defined')
+        | map(attribute='item')
+        | list
+      }}
     append: true
+  when: >-
+    persona_device_groups.results
+    | selectattr('ansible_facts', 'defined')
+    | list
+    | length > 0
   tags: [full, voice]
 
-- name: "Docker aktivieren und starten / Enable and start Docker"
-  ansible.builtin.systemd:
-    name: docker
-    enabled: true
-    state: started
-  tags: [full, voice]
+# ── Wyoming virtualenvs ───────────────────────────────────────────────────
 
-# ── Stack directory ───────────────────────────────────────────────────────
-
-- name: "Stack-Verzeichnisse erstellen / Create stack directories"
+- name: "Wyoming-Datenverzeichnisse / Create Wyoming data directories"
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ stack_dir }}/{{ item }}/data"
     state: directory
-    owner: "{{ ansible_user }}"
+    owner: "{{ persona_user }}"
+    group: "{{ persona_group }}"
     mode: "0755"
   loop:
-    - "{{ stack_dir }}"
-    - "{{ stack_dir }}/whisper-data"
-    - "{{ stack_dir }}/piper-data"
-    - "{{ stack_dir }}/oww-data"
+    - whisper
+    - piper
+    - openwakeword
   tags: [full, voice]
 
-# ── Ollama (native service) ───────────────────────────────────────────────
+- name: "Wyoming-Virtualenvs anlegen / Create Wyoming virtualenvs"
+  ansible.builtin.command:
+    cmd: "{{ persona_venv_command }} {{ stack_dir }}/{{ item }}/venv"
+    creates: "{{ stack_dir }}/{{ item }}/venv/bin/python"
+  loop:
+    - whisper
+    - piper
+    - openwakeword
+  tags: [full, voice]
 
-- name: "Ollama-Installationsstatus prüfen / Check Ollama install status"
+- name: "wyoming-faster-whisper installieren / Install wyoming-faster-whisper"
+  ansible.builtin.pip:
+    name: "{{ wyoming_whisper_package }}"
+    state: present
+    virtualenv: "{{ stack_dir }}/whisper/venv"
+  when: install_whisper | bool
+  notify: "wyoming-faster-whisper neu starten / Restart wyoming-faster-whisper"
+  tags: [full, voice]
+
+- name: "wyoming-piper installieren / Install wyoming-piper"
+  ansible.builtin.pip:
+    name: "{{ wyoming_piper_package }}"
+    state: present
+    virtualenv: "{{ stack_dir }}/piper/venv"
+  when: install_piper | bool
+  notify: "wyoming-piper neu starten / Restart wyoming-piper"
+  tags: [full, voice]
+
+- name: "wyoming-openwakeword installieren / Install wyoming-openwakeword"
+  ansible.builtin.pip:
+    name: "{{ wyoming_oww_package }}"
+    state: present
+    virtualenv: "{{ stack_dir }}/openwakeword/venv"
+  when: install_openwakeword | bool
+  notify: "wyoming-openwakeword neu starten / Restart wyoming-openwakeword"
+  tags: [full, voice]
+
+- name: "Wyoming-Pakete aktualisieren / Upgrade Wyoming packages"
+  ansible.builtin.pip:
+    name: "{{ item.name }}"
+    state: latest
+    virtualenv: "{{ item.venv }}"
+  loop:
+    - name: "{{ wyoming_whisper_package }}"
+      venv: "{{ stack_dir }}/whisper/venv"
+      enabled: "{{ install_whisper | bool }}"
+    - name: "{{ wyoming_piper_package }}"
+      venv: "{{ stack_dir }}/piper/venv"
+      enabled: "{{ install_piper | bool }}"
+    - name: "{{ wyoming_oww_package }}"
+      venv: "{{ stack_dir }}/openwakeword/venv"
+      enabled: "{{ install_openwakeword | bool }}"
+  when: item.enabled | bool
+  notify:
+    - "wyoming-faster-whisper neu starten / Restart wyoming-faster-whisper"
+    - "wyoming-piper neu starten / Restart wyoming-piper"
+    - "wyoming-openwakeword neu starten / Restart wyoming-openwakeword"
+  tags: [update]
+
+# ── systemd units ─────────────────────────────────────────────────────────
+
+- name: "Unit wyoming-faster-whisper schreiben / Install whisper unit"
+  ansible.builtin.template:
+    src: wyoming-faster-whisper.service.j2
+    dest: /etc/systemd/system/wyoming-faster-whisper.service
+    mode: "0644"
+  when: install_whisper | bool
+  notify: "wyoming-faster-whisper neu starten / Restart wyoming-faster-whisper"
+  tags: [full, voice, update]
+
+- name: "Unit wyoming-piper schreiben / Install piper unit"
+  ansible.builtin.template:
+    src: wyoming-piper.service.j2
+    dest: /etc/systemd/system/wyoming-piper.service
+    mode: "0644"
+  when: install_piper | bool
+  notify: "wyoming-piper neu starten / Restart wyoming-piper"
+  tags: [full, voice, update]
+
+- name: "Unit wyoming-openwakeword schreiben / Install openwakeword unit"
+  ansible.builtin.template:
+    src: wyoming-openwakeword.service.j2
+    dest: /etc/systemd/system/wyoming-openwakeword.service
+    mode: "0644"
+  when: install_openwakeword | bool
+  notify: "wyoming-openwakeword neu starten / Restart wyoming-openwakeword"
+  tags: [full, voice, update]
+
+- name: "wyoming-faster-whisper aktivieren / Enable whisper"
+  ansible.builtin.systemd:
+    name: wyoming-faster-whisper
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: install_whisper | bool
+  tags: [full, voice]
+
+- name: "wyoming-piper aktivieren / Enable piper"
+  ansible.builtin.systemd:
+    name: wyoming-piper
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: install_piper | bool
+  tags: [full, voice]
+
+- name: "wyoming-openwakeword aktivieren / Enable openwakeword"
+  ansible.builtin.systemd:
+    name: wyoming-openwakeword
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: install_openwakeword | bool
+  tags: [full, voice]
+
+- name: "Wyoming-Dienst stoppen wenn abwaehlt / Stop a Wyoming service when disabled"
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+    daemon_reload: true
+  loop:
+    - wyoming-faster-whisper
+    - wyoming-piper
+    - wyoming-openwakeword
+  when: >-
+    (item == 'wyoming-faster-whisper' and not (install_whisper | bool))
+    or (item == 'wyoming-piper' and not (install_piper | bool))
+    or (item == 'wyoming-openwakeword' and not (install_openwakeword | bool))
+  failed_when: false
+  tags: [full, voice]
+
+# ── LLM: hailo-ollama if the binary exists, otherwise Ollama ─────────────
+
+- name: "hailo-ollama Unit schreiben / Install hailo-ollama unit"
+  ansible.builtin.template:
+    src: hailo-ollama.service.j2
+    dest: /etc/systemd/system/hailo-ollama.service
+    mode: "0644"
+  when:
+    - install_hailo_ollama | bool
+    - hailo_ollama_executable | default('') | length > 0
+  notify: "hailo-ollama neu starten / Restart hailo-ollama"
+  tags: [full, voice]
+
+- name: "hailo-ollama aktivieren / Enable hailo-ollama"
+  ansible.builtin.systemd:
+    name: hailo-ollama
+    enabled: true
+    state: started
+    daemon_reload: true
+  when:
+    - install_hailo_ollama | bool
+    - hailo_ollama_executable | default('') | length > 0
+  tags: [full, voice]
+
+- name: "Standard-Ollama anhalten wenn hailo-ollama laeuft / Stop stock Ollama"
+  ansible.builtin.systemd:
+    name: ollama
+    enabled: false
+    state: stopped
+  when:
+    - install_hailo_ollama | bool
+    - hailo_ollama_executable | default('') | length > 0
+  failed_when: false
+  tags: [full, voice]
+
+- name: "Ollama-Installationsstatus pruefen / Check Ollama"
   ansible.builtin.command: ollama --version
   register: ollama_check
   changed_when: false
   failed_when: false
+  when: >-
+    install_ollama | bool
+    and (hailo_ollama_executable | default('')) | length == 0
   tags: [full, voice]
 
 - name: "Ollama installieren / Install Ollama"
-  tags: [full, voice]
   when:
     - install_ollama | bool
-    - ollama_check.rc != 0
+    - (hailo_ollama_executable | default('')) | length == 0
+    - ollama_check.rc | default(1) != 0
+  tags: [full, voice]
   block:
     - name: "Ollama-Installationsskript herunterladen / Download Ollama install script"
       ansible.builtin.get_url:
@@ -120,69 +321,73 @@
         dest: /tmp/ollama-install.sh
         mode: "0755"
 
-    - name: "Ollama installieren / Install Ollama"
-      ansible.builtin.command: /tmp/ollama-install.sh
+    - name: "Ollama-Installationsskript ausfuehren / Run Ollama install script"
+      ansible.builtin.command: /bin/sh /tmp/ollama-install.sh
       args:
         creates: /usr/local/bin/ollama
       environment:
         OLLAMA_GPU: "{{ ollama_gpu_flag }}"
 
-- name: "Ollama aktivieren und starten / Enable and start Ollama service"
+- name: "Ollama-Drop-in-Verzeichnis / Create Ollama drop-in directory"
+  ansible.builtin.file:
+    path: /etc/systemd/system/ollama.service.d
+    state: directory
+    mode: "0755"
+  when:
+    - install_ollama | bool
+    - (hailo_ollama_executable | default('')) | length == 0
+  tags: [full, voice]
+
+- name: "Ollama-Drop-in schreiben / Write Ollama drop-in"
+  ansible.builtin.template:
+    src: ollama-override.conf.j2
+    dest: /etc/systemd/system/ollama.service.d/persona.conf
+    mode: "0644"
+  when:
+    - install_ollama | bool
+    - (hailo_ollama_executable | default('')) | length == 0
+  notify: "Ollama neu starten / Restart Ollama"
+  tags: [full, voice]
+
+- name: "Ollama aktivieren / Enable Ollama"
   ansible.builtin.systemd:
     name: ollama
     enabled: true
     state: started
-  when: install_ollama | bool
-  failed_when: false
+    daemon_reload: true
+  when:
+    - install_ollama | bool
+    - (hailo_ollama_executable | default('')) | length == 0
   tags: [full, voice]
 
 - name: "Ollama-Modell ziehen / Pull Ollama model"
   ansible.builtin.command: "ollama pull {{ ollama_model }}"
-  when: install_ollama | bool
-  register: ollama_pull
-  changed_when: "'already up to date' not in ollama_pull.stdout"
-  environment:
-    OLLAMA_HOST: "http://localhost:{{ ollama_port }}"
-  failed_when: false
-  tags: [full, voice, update]
-
-# ── Docker Compose for Wyoming services ──────────────────────────────────
-
-- name: "Docker-Compose-Datei erstellen / Write docker-compose.yml"
-  ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ stack_dir }}/docker-compose.yml"
-    owner: "{{ ansible_user }}"
-    mode: "0644"
-  notify: "Wyoming-Stack neu starten / Restart Wyoming stack"
-  tags: [full, voice, update]
-
-- name: "Wyoming-Dienste starten / Start Wyoming services"
-  community.docker.docker_compose_v2:
-    project_src: "{{ stack_dir }}"
-    state: present
-  become: true
-  become_user: "{{ ansible_user }}"
   when:
-    - install_whisper | bool or install_piper | bool or install_openwakeword | bool
+    - install_ollama | bool
+    - (hailo_ollama_executable | default('')) | length == 0
+  register: ollama_pull
+  changed_when: "'already up to date' not in (ollama_pull.stdout | default(''))"
   failed_when: false
-  tags: [full, voice]
+  environment:
+    OLLAMA_HOST: "http://127.0.0.1:{{ ollama_port }}"
+  tags: [full, voice, update]
 
-# ── Wyoming connection info ───────────────────────────────────────────────
+# ── Connection info ───────────────────────────────────────────────────────
 
-- name: "Wyoming-Verbindungsinfo fuer Home Assistant / Wyoming connection info for HA"
+- name: "Wyoming-Verbindungsinfo fuer Home Assistant / Wyoming connection info"
   ansible.builtin.debug:
     msg: >
       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-      Persona Shell AI Voice Stack – bereit / ready
+      Persona Shell AI Voice Stack – native systemd
 
-      In Home Assistant → Einstellungen → Geraete & Dienste
-      folgende Wyoming-Integrationen hinzufuegen:
-
-      STT  (Faster Whisper): {{ ansible_host | default(inventory_hostname) }}:{{ wyoming_whisper_port }}
-      TTS  (Piper):          {{ ansible_host | default(inventory_hostname) }}:{{ wyoming_piper_port }}
-      Wake (openWakeWord):   {{ ansible_host | default(inventory_hostname) }}:{{ wyoming_oww_port }}
-      LLM  (Ollama):         http://{{ ansible_host | default(inventory_hostname) }}:{{ ollama_port }}
-                             Modell: {{ ollama_model }}
+      STT  (wyoming-faster-whisper): {{ ansible_host | default(inventory_hostname) }}:{{ wyoming_whisper_port }}
+      TTS  (wyoming-piper):          {{ ansible_host | default(inventory_hostname) }}:{{ wyoming_piper_port }}
+      Wake (wyoming-openwakeword):   {{ ansible_host | default(inventory_hostname) }}:{{ wyoming_oww_port }}
+      LLM: http://{{ ansible_host | default(inventory_hostname) }}:{{ ollama_port }}
+      {% if hailo_ollama_executable | default('') | length > 0 %}
+      Backend: hailo-ollama ({{ hailo_ollama_executable }})
+      {% else %}
+      Backend: Ollama, Modell {{ ollama_model }}
+      {% endif %}
       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   tags: [full, voice]

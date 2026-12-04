@@ -27,8 +27,8 @@ def test_board_default_user_ubuntu_for_q6a():
 
 
 def test_board_default_stack_dirs():
-    assert "pi" in BOARD_DEFAULT_STACK_DIR["rpi_hailo"]
-    assert "ubuntu" in BOARD_DEFAULT_STACK_DIR["q6a_armbian"]
+    assert BOARD_DEFAULT_STACK_DIR["rpi_hailo"] == "/opt/persona-shell"
+    assert BOARD_DEFAULT_STACK_DIR["q6a_armbian"] == "/opt/persona-shell"
 
 
 def test_ollama_models_has_qwen_variants():

@@ -18,8 +18,8 @@
 #     Accuracy note: Whisper-Base on Hailo is fast but ~40 % WER in noisy
 #     conditions; Whisper-Small improves significantly (requires 5.2.0).
 #     Source: hailo community forum, March 2026.
-#   • Wyoming-openWakeWord runs on CPU (Cortex-A76). Hailo wake-word models
-#     exist as HEF but are not yet wired into the official Wyoming image.
+#   • Wyoming-openWakeWord runs on CPU (Cortex-A76) as a native systemd unit.
+#     Hailo wake-word HEFs are not wired into wyoming-openwakeword.
 #   • TTS (Piper): CPU-only; fast enough on A76.
 #
 # ── Practical stack with Hailo-10H ───────────────────────────────────────
@@ -36,8 +36,6 @@
 # to standard Ollama (CPU Cortex-A76 ARM NEON).
 
 ansible_user: "pi"
-docker_install_method: "convenience_script"
-docker_group: "docker"
 
 install_hailo: true
 # Try to install hailo-ollama (Hailo-10H LLM backend); falls back to Ollama
@@ -45,7 +43,7 @@ install_hailo_ollama: true
 # Try to install hailo-apps (Whisper + gen-AI pipeline); falls back to CPU
 install_hailo_apps: true
 
-stack_dir: "/home/pi/persona-voice-stack"
+stack_dir: "/opt/persona-shell"
 
 # Recommended models for the Hailo-10H
 ollama_model: "qwen2.5:1.5b"
