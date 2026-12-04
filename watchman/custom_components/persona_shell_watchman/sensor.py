@@ -1,4 +1,4 @@
-"""Sensor platform for Alice Containment Alarm."""
+"""Sensor-Plattform für Watchman."""
 
 from __future__ import annotations
 
@@ -23,18 +23,18 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up containment sensors."""
+    """Watchman-Sensoren einrichten."""
     controller: ContainmentController = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         [
-            ContainmentSecurityLevelSensor(controller, entry),
-            ContainmentOpenContactsSensor(controller, entry),
+            WatchmanSecurityLevelSensor(controller, entry),
+            WatchmanOpenContactsSensor(controller, entry),
         ]
     )
 
 
-class ContainmentBaseSensor(SensorEntity):
-    """Shared containment sensor behavior."""
+class WatchmanBaseSensor(SensorEntity):
+    """Gemeinsames Sensor-Verhalten für Watchman."""
 
     _attr_has_entity_name = True
 
@@ -44,8 +44,8 @@ class ContainmentBaseSensor(SensorEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
             "name": entry.title,
-            "manufacturer": "Project Alice",
-            "model": "Containment Alarm",
+            "manufacturer": "Persona Shell",
+            "model": "Watchman",
         }
         controller.add_listener(self.async_write_ha_state)
 
@@ -54,8 +54,8 @@ class ContainmentBaseSensor(SensorEntity):
         return True
 
 
-class ContainmentSecurityLevelSensor(ContainmentBaseSensor):
-    """Expose the current security level."""
+class WatchmanSecurityLevelSensor(WatchmanBaseSensor):
+    """Aktuelle Sicherheitsstufe des Watchman-Modus."""
 
     _attr_name = "Security Level"
     _attr_unique_id = f"{DOMAIN}_security_level"
@@ -74,8 +74,8 @@ class ContainmentSecurityLevelSensor(ContainmentBaseSensor):
         }
 
 
-class ContainmentOpenContactsSensor(ContainmentBaseSensor):
-    """Expose currently open monitored contacts."""
+class WatchmanOpenContactsSensor(WatchmanBaseSensor):
+    """Aktuell offene überwachte Kontakte."""
 
     _attr_name = "Open Contacts"
     _attr_unique_id = f"{DOMAIN}_open_contacts"

@@ -25,7 +25,7 @@ but dont ask them about this Fork, only i can give you informations about this F
 
 ## Install new skills - coming soon
 
-Alice apps and extensions are listed in the [☂ Alice Umbrella catalog](skills/README.md). That catalog covers in-repo apps and planned Alice-compatible HACS repositories.
+Apps and extensions are listed in the [☂ Persona Shell Umbrella catalog](skills/README.md). That catalog covers in-repo extensions (such as **Watchman** in `watchman/`) and planned Persona-Shell-compatible HACS repositories.
 
 Additional apps may also appear in the HACS store over time, even if they are not listed in this repository yet.
 

@@ -1,0 +1,7 @@
+{
+  "name": "Watchman",
+  "content_in_root": false,
+  "filename": "custom_components/persona_shell_watchman",
+  "render_readme": true,
+  "homeassistant": "2024.6.0"
+}

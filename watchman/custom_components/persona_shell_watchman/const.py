@@ -1,6 +1,6 @@
-"""Constants for the Alice Containment Alarm extension."""
+"""Konstanten für die Watchman-Erweiterung."""
 
-DOMAIN = "alice_containment_alarm"
+DOMAIN = "persona_shell_watchman"
 
 CONF_CONTACT_SENSORS = "contact_sensors"
 CONF_WARNING_MEDIA_PLAYERS = "warning_media_players"
@@ -35,8 +35,8 @@ ATTR_OPEN_CONTACTS = "open_contacts"
 ATTR_ALARM_ACTIVE = "alarm_active"
 ATTR_PIN_ATTEMPTS_REMAINING = "pin_attempts_remaining"
 
-SERVICE_ENABLE = "enable_containment_mode"
-SERVICE_DISABLE = "disable_containment_mode"
+SERVICE_ENABLE = "enable_watchman_mode"
+SERVICE_DISABLE = "disable_watchman_mode"
 SERVICE_ACKNOWLEDGE_ALARM = "acknowledge_alarm"
 SERVICE_SET_PIN = "set_pin"
 

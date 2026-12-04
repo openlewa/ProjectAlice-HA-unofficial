@@ -1,4 +1,4 @@
-"""Binary sensor platform for Alice Containment Alarm."""
+"""Binary-Sensor-Plattform für Watchman."""
 
 from __future__ import annotations
 
@@ -15,17 +15,17 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up containment binary sensors."""
+    """Watchman-Binary-Sensoren einrichten."""
     controller = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([ContainmentModeBinarySensor(controller, entry)])
+    async_add_entities([WatchmanModeBinarySensor(controller, entry)])
 
 
-class ContainmentModeBinarySensor(BinarySensorEntity):
-    """Expose whether containment mode is active."""
+class WatchmanModeBinarySensor(BinarySensorEntity):
+    """Zeigt an, ob der Watchman-Modus aktiv ist."""
 
     _attr_has_entity_name = True
-    _attr_name = "Containment Mode"
-    _attr_unique_id = f"{DOMAIN}_containment_mode"
+    _attr_name = "Watchman Mode"
+    _attr_unique_id = f"{DOMAIN}_watchman_mode"
     _attr_icon = "mdi:shield-lock"
 
     def __init__(self, controller, entry: ConfigEntry) -> None:
@@ -34,8 +34,8 @@ class ContainmentModeBinarySensor(BinarySensorEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
             "name": entry.title,
-            "manufacturer": "Project Alice",
-            "model": "Containment Alarm",
+            "manufacturer": "Persona Shell",
+            "model": "Watchman",
         }
         controller.add_listener(self.async_write_ha_state)
 

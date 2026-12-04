@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Alice Containment Alarm",
+        "title": "Watchman",
         "description": "監視対象のコンタクト、警報出力、信頼できる解除方法を設定します。",
         "data": {
           "name": "名前",
@@ -19,7 +19,7 @@
       }
     },
     "abort": {
-      "already_configured": "この Containment Alarm インスタンスは既に設定されています。"
+      "already_configured": "この Watchman インスタンスは既に設定されています。"
     }
   }
 }

@@ -43,8 +43,8 @@ class AliceConversationEntity(conversation.ConversationEntity):
     """Expose Alice as a Home Assistant conversation agent."""
 
     _attr_has_entity_name = True
-    _attr_name = "Alice"
-    _attr_unique_id = "alice_conversation_agent"
+    _attr_name = "Persona Shell"
+    _attr_unique_id = "persona_shell_conversation_agent"
 
     def __init__(
         self,
@@ -59,8 +59,8 @@ class AliceConversationEntity(conversation.ConversationEntity):
         self._runtime = runtime
         self._attr_device_info = {
             "identifiers": {("alice", entry.entry_id)},
-            "name": "Alice",
-            "manufacturer": "Project Alice",
+            "name": "Persona Shell",
+            "manufacturer": "Persona Shell",
             "model": "Personality Platform",
         }
 
@@ -131,7 +131,7 @@ class AliceConversationEntity(conversation.ConversationEntity):
                 return self._finish(response, user_input.conversation_id)
 
             if matches_phrase(text, ENABLE_CONTAINMENT):
-                if "alice_containment_alarm" in self.hass.config.components:
+                if "persona_shell_watchman" in self.hass.config.components:
                     speech = await handle_enable_containment(self.hass)
                     response.async_set_speech(speech)
                 else:
@@ -139,7 +139,7 @@ class AliceConversationEntity(conversation.ConversationEntity):
                 return self._finish(response, user_input.conversation_id)
 
             if matches_phrase(text, DISABLE_CONTAINMENT):
-                if "alice_containment_alarm" in self.hass.config.components:
+                if "persona_shell_watchman" in self.hass.config.components:
                     speech = await handle_disable_containment(self.hass)
                     response.async_set_speech(speech)
                 else:
@@ -148,7 +148,7 @@ class AliceConversationEntity(conversation.ConversationEntity):
 
             pin = extract_pin(user_input.text or "", language)
             if pin is not None:
-                if "alice_containment_alarm" in self.hass.config.components:
+                if "persona_shell_watchman" in self.hass.config.components:
                     speech = await handle_acknowledge_alarm(self.hass, pin)
                     response.async_set_speech(speech)
                 else:

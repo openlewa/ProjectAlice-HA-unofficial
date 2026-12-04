@@ -1,4 +1,4 @@
-"""The Alice Containment Alarm integration."""
+"""Watchman – Persona-Shell-Erweiterung für konfigurierbaren Sicherheitsmodus."""
 
 from __future__ import annotations
 
@@ -43,12 +43,12 @@ PLATFORMS: list[str] = ["binary_sensor", "sensor", "button"]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Set up Alice Containment Alarm from YAML is not supported."""
+    """YAML-Einrichtung wird nicht unterstützt."""
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Alice Containment Alarm from a config entry."""
+    """Watchman aus einem Config-Entry einrichten."""
     store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
     stored = await store.async_load() or {}
     pin_hash = stored.get(CONF_PIN_HASH)

@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ALICE = ROOT / "custom_components" / "alice"
 CONTAINMENT = (
     ROOT
-    / "Containment Alarm Skill"
+    / "watchman"
     / "custom_components"
-    / "alice_containment_alarm"
+    / "persona_shell_watchman"
     / "sentences"
 )
 
@@ -201,7 +201,7 @@ def test_export_includes_containment_extension_sentences(tmp_path: Path):
       language="de",
       source_paths=[
           ("base", ALICE / "sentences" / "de.yaml"),
-          ("alice_containment_alarm", containment_de),
+          ("persona_shell_watchman", containment_de),
       ],
   )
 

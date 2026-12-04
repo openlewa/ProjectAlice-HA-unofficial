@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implement the approved Alice Home Assistant personality platform as a HACS-installable base integration with modular Alice Extensions, starting with the standalone Containment Alarm app.
+**Goal:** Implement the approved Alice Home Assistant personality platform as a HACS-installable base integration with modular Alice Extensions, starting with the standalone Watchman extension (formerly Containment Alarm).
 
 **Architecture:** Alice lives in `custom_components/alice` as the conversation agent, RedQueen engine, extension registry, and sentence aggregation layer. Feature apps such as Containment Alarm ship as separate HACS integrations in their own folders and register through `alice_extension.json`.
 
@@ -15,13 +15,13 @@
 ### Task 0.1: Containment Alarm standalone app
 
 **Files:**
-- Create: `Containment Alarm Skill/custom_components/alice_containment_alarm/*`
-- Create: `Containment Alarm Skill/README.md`
-- Create: `Containment Alarm Skill/LICENSE`
-- Create: `Containment Alarm Skill/hacs.json`
-- Test: `Containment Alarm Skill/tests/test_containment.py`
+- Create: `watchman/custom_components/persona_shell_watchman/*`
+- Create: `watchman/README.md`
+- Create: `watchman/LICENSE`
+- Create: `watchman/hacs.json`
+- Test: `watchman/tests/test_containment.py`
 
-- [x] Package containment logic as `alice_containment_alarm`
+- [x] Package containment logic as `persona_shell_watchman`
 - [x] Add `alice_extension.json`, sentences, talks, services, entities
 - [x] Add README and LICENSE for separate repo extraction
 - [x] Add unit tests for state machine and PIN hashing
@@ -81,9 +81,9 @@
 ### Task 2.1: Containment media and siren outputs
 
 **Files:**
-- Modify: `Containment Alarm Skill/custom_components/alice_containment_alarm/__init__.py`
-- Modify: `Containment Alarm Skill/custom_components/alice_containment_alarm/containment.py`
-- Test: `Containment Alarm Skill/tests/test_media_outputs.py`
+- Modify: `watchman/custom_components/persona_shell_watchman/__init__.py`
+- Modify: `watchman/custom_components/persona_shell_watchman/containment.py`
+- Test: `watchman/tests/test_media_outputs.py`
 
 - [ ] Play 10-second warning tone at configured volume and restore previous media player volume
 - [ ] Control optional external sirens/switches on Security Level Red
@@ -93,8 +93,8 @@
 
 **Files:**
 - Modify: `custom_components/alice/conversation.py`
-- Modify: `Containment Alarm Skill/custom_components/alice_containment_alarm/containment.py`
-- Test: `Containment Alarm Skill/tests/test_voice_pin.py`
+- Modify: `watchman/custom_components/persona_shell_watchman/containment.py`
+- Test: `watchman/tests/test_voice_pin.py`
 
 - [ ] Start Assist listening after alarm announcement
 - [ ] Enforce 6-second window and 3 attempts
@@ -182,9 +182,9 @@
 ## Verification Commands
 
 ```bash
-python -m pytest "Containment Alarm Skill/tests" tests -q
+python -m pytest "watchman/tests" tests -q
 python -c "import json; json.load(open('hacs.json')); json.load(open('custom_components/alice/manifest.json'))"
-python -c "import json; json.load(open('Containment Alarm Skill/hacs.json')); json.load(open('Containment Alarm Skill/custom_components/alice_containment_alarm/alice_extension.json'))"
+python -c "import json; json.load(open('watchman/hacs.json')); json.load(open('watchman/custom_components/persona_shell_watchman/alice_extension.json'))"
 ```
 
 Expected result: all unit tests pass and manifest JSON files load without errors.

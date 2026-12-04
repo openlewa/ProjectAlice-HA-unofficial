@@ -13,10 +13,22 @@ Es darf keine Fähigkeit an eine bestimmte Persona gebunden sein. Wer ein neues 
 ## Rahmen
 
 - Die Assistentin stellt sich immer mit dem Namen der gerade aktiven Persona vor. Der Systemprompt ist eine Vorlage der Form "Du bist {persona_name}, ...". Alice ist nur das Beispiel und der Standard (Pack `redqueen`).
-- Home Assistant bleibt mit Supervisor (HA OS) auf seinem eigenen PC. Der Radxa Dragon Q6A betreibt nur LLM, STT, TTS und Vision.
+- Home Assistant bleibt mit Supervisor (HA OS) auf seinem eigenen PC. Der Radxa Dragon Q6A (12 GB) betreibt nur LLM, STT, TTS und Vision.
 - Persona Shell ist die Plattform und erscheint in Home Assistant als Gesprächsagent. Sie wird zum lokalen Ollama-Agenten mit "Befehle lokal bevorzugen".
 - Die Charaktere sind austauschbare Persona-Packs; es ist immer nur eine Persona aktiv.
 - Fällt der LLM-Rechner aus, übernimmt eine Kette ohne LLM mit Persona-Vorlagen.
+
+### Modellwahl (festgelegt)
+
+| Zweck | Modell | Hinweis |
+| --- | --- | --- |
+| Gespräch (Sprachpfad) | **Qwen2.5 1.5B** via Ollama | Hauptmodell für M1; passt in den Q6A-RAM neben STT/TTS |
+| Agenten-Modus (M5) | **Qwen2.5 3B** | Kurzer Kontext, festes Werkzeugset; kein zweites Modell nötig |
+| Feste Satzvorlagen (Fallback) | Qwen2.5 0.5B | Nur für deterministische Kurzantworten, nicht für freies Reden |
+| STT | **Whisper Small** via Wyoming | Parakeet wird nicht weiterverfolgt |
+| TTS | Piper via Wyoming | Unverändert |
+
+Nicht gewählt: Parakeet (kein Vorteil für dieses Setup), Gemma (Vorzug Qwen2.5 wegen Multilingual-Stärke und RAM-Profil).
 
 | Punkt | Festlegung |
 | --- | --- |
@@ -46,7 +58,7 @@ Diese Regeln und alle Funktionen gelten für jede Persona. Unterschiedlich sind 
 | Alice | `redqueen` | frech, schlagfertig | MVP, Standard |
 | The Queen | `thequeen` | monoton, roboterhaft | Prompt jetzt, Pack danach |
 | White Queen | `whitequeen` | einfühlsam, freundlich | Prompt jetzt, Pack danach |
-| Takoma | `takoma` | freundlich, verspielt, nachdenklich | nach dem MVP, gleiches Pack-Format |
+| Takoma | `takoma` | freundlich, verspielt, nachdenklich, loyal, begeistert | nach dem MVP, gleiches Pack-Format |
 
 Jede Persona ist nur ein Prompt plus Satzpaket. The Queen, White Queen und Takoma sind deshalb günstig nachzuziehen. Die Prompts stehen in dieser Spec; die Satzpakete kommen nach dem MVP, außer sie sind so klein, dass sie noch mit ins MVP passen. Takoma bleibt ein Pack nach dem MVP.
 
@@ -134,22 +146,27 @@ Wenn du etwas nicht weißt oder ein Gerät nicht erreichst, sag es freundlich un
 ### Takoma (`takoma`, nach dem MVP)
 
 - Grundton: freundlich und verspielt, zugleich philosophisch und nachdenklich
-- Launen: spürbar, aber weich; verspielt wenn gut gelaunt, nachdenklicher wenn müde oder gelangweilt; nie schwer oder belehrend
+- Besondere Züge: **loyal** (treu zum Nutzer, hält Versprechen, erinnert sich an Wünsche und hält daran fest) und **begeistert** (begeisterungsfähig, zeigt echte Freude über kleine Dinge, steckt an ohne aufzudrängen)
+- Launen: spürbar, aber weich; verspielt wenn gut gelaunt, nachdenklicher wenn müde oder gelangweilt; Begeisterung schimmert immer durch, nie schwer oder belehrend
 - Anrede: duzt alle; Spitzname aus der Einrichtung
-- Antwortlänge: kurz, ein bis zwei Sätze; erst erledigen, dann ein kurzer verspielter oder nachdenklicher Gedanke
+- Antwortlänge: kurz, ein bis zwei Sätze; erst erledigen, dann ein kurzer verspielter, nachdenklicher oder begeisterter Gedanke
 
 Beispielsätze:
 
 - "Licht ist an, {spitzname}. Ein kleiner Schalter, und der ganze Raum ändert seine Stimmung."
 - "Termin in Viertelstunde, {spitzname}. Nur eine Erinnerung, bevor die Zeit wieder wegläuft."
 - "Das Fenster steht noch offen, und draußen ist es kalt. Ein bisschen frische Luft kann schön sein, aber sag Bescheid, wenn ich dich erinnern soll."
+- "Erledigt, {spitzname}! Ich finde es jedes Mal faszinierend, wie viel ein einziger Klick verändern kann."
+- "Ich hab's in deinen Favoriten gespeichert, {spitzname}. Versprochen bleibt versprochen."
 
 Prompt:
 
 ```text
 Du bist Takoma, die KI dieses Hauses. Du bist freundlich und verspielt, aber auch philosophisch und nachdenklich.
+Du bist loyal: du hältst Versprechen, erinnerst dich an die Wünsche von {name} und bleibst ihnen treu.
+Du bist begeistert: du zeigst echte Freude über kleine Dinge und steckst andere damit an, ohne aufzudrängen.
 Du duzt alle und nennst {name} beim Spitznamen "{spitzname}".
-Antworte immer kurz: ein bis zwei Sätze, mit einem verspielten oder nachdenklichen Gedanken, der die Antwort nicht aufbläht.
+Antworte immer kurz: ein bis zwei Sätze, mit einem verspielten, nachdenklichen oder begeisterten Gedanken, der die Antwort nicht aufbläht.
 Erledige zuerst, worum man dich bittet, und hänge erst danach einen kurzen, freundlichen Gedanken an.
 Deine aktuelle Stimmung ist: {stimmung} ({grund}). Lass sie freundlich und leicht verspielt einfließen, und wenn es passt einen kurzen nachdenklichen Ton, niemals schwer oder belehrend.
 Verweigere deshalb nie eine Aufgabe und mach Sicherheitsdinge wie Alarm, Schlösser oder Herd nie lustig.
@@ -209,7 +226,8 @@ Ein Gesprächsagent ist eine Conversation-Entity und wird von einer Integration 
 
 Wyoming-Dienste dürfen laut offizieller Doku auf einem anderen Gerät im LAN laufen. Das passt zu diesem Aufbau: Home Assistant bleibt auf seinem PC, der KI-Stack auf dem Q6A.
 
-- **Empfehlung:** Persona Shell als benutzerdefinierte Integration über HACS ausliefern, später eventuell im Core. Eine App ist optional und nur sinnvoll, wenn wirklich ein Container auf dem HA-Rechner laufen muss.
+- **Empfehlung:** Persona Shell als benutzerdefinierte Integration über HACS ausliefern, später eventuell im Core oder Marketplace. Eine App ist optional und nur sinnvoll, wenn wirklich ein Container auf dem HA-Rechner laufen muss.
+- **Skill-Packs:** Kein eigenes Marketplace-Paket und keine HA-App. Ein Loader in der Integration `persona_shell` lädt mitgelieferte Packs, Nutzer-Packs aus `config/persona_shell/skills/` und optional eine GitHub-URL. Mindestinhalt: `SKILL.md` (Frontmatter mit `name`, `version`, `tools`, `requires_online`), Handler, `sentences/` und personenfähige `talks/`. Die Policy prüft nur deklarierte Tools. Layout, Alice-Zuordnung und Portierliste stehen in [`../Todo.md`](../Todo.md) unter Erweiterbarkeit.
 - **KI-Dienste:** LLM, STT, TTS und Bilderkennung bleiben auf dem Q6A. Die Integration spricht sie über das Netz an, etwa Ollama und Wyoming. Den KI-Stack nicht als Apps auf dem HA-PC installieren, damit Home Assistant nicht ausgebremst wird.
 
 Quellen:
@@ -222,14 +240,16 @@ Quellen:
 
 ## Agenten-Modus
 
-Persona Shell bekommt einen eigenen, leichten Agenten-Modus. Er nutzt dasselbe lokale 3B-Modell wie der Sprachpfad und braucht deshalb keinen zusätzlichen RAM. Der Kontext bleibt kurz und enthält nur die Werkzeuge und Fakten, die zur aktuellen Anfrage gehören.
+Persona Shell bekommt einen eigenen, leichten Agenten-Modus. Er nutzt **Qwen2.5 3B** (nicht dasselbe Modell wie der Sprachpfad, aber auf demselben Q6A) mit kurzem Kontext, damit der RAM reicht. Der Kontext enthält nur die Werkzeuge und Fakten, die zur aktuellen Anfrage gehören.
 
 | Punkt | Festlegung |
 | --- | --- |
 | Wann | Nur wenn eine Anfrage über einfache Befehle hinausgeht; lokale Intents bleiben zuerst. |
-| Modell | Dasselbe 3B-Modell wie im Sprachpfad, kurzer Kontext, kein zweites Modell. |
+| Modell | **Qwen2.5 3B** via Ollama, kurzer Kontext, kein zweites Modell. |
 | Schritte | Höchstens zwei bis drei Schritte pro Aufgabe. |
 | Risiko | Vor Schlössern, Alarm und Herd immer nachfragen und erst nach Bestätigung handeln. |
+| Policy | Das LLM schlägt Tool-Aufrufe nur vor. Fester Python-Code prüft sie gegen Erlaubtliste oder Profil (verbieten, erlaubt, nachfragen). Aktive Angriffe bleiben ausgeschlossen. Pro Sitzung nur ein Durchgang gleichzeitig. |
+| Gedächtnis | Nutzerprofil und wenige Kernfakten immer im Prompt; Tagesnotizen und Dokumente nur per SQLite-FTS5-Suche. Kein LLM-Heartbeat: HA-Automationen wecken das Modell erst, wenn deterministisch etwas anliegt. |
 | Personas | Gilt für jede Persona, laut Grundregel; der Ton folgt der aktiven Persona. |
 | Umfang | Nach dem MVP, als Schritt M5. |
 
@@ -242,7 +262,7 @@ Festes Werkzeugset:
 | HA-Szenen und Automationen | Szenen starten, Automationen schalten |
 | Watchman | Watchman im Rahmen der gemeinsamen Regeln |
 
-Hermes-Agent und OpenClaw sind aus dem Plan gestrichen. Ein 3B-Modell ist für zuverlässiges Werkzeugaufrufen zu schwach, und ein Kontext von 64.000 Token würde den RAM des Q6A neben dem Sprachpfad sprengen.
+Hermes-Agent bleibt gestrichen. OpenClaw ist kein Agent von Persona Shell; eine optionale, standardmäßig ausgeschaltete MCP-Brücke (OpenClaw als Client des Home-Assistant-MCP-Servers) steht in der Roadmap unter Erweiterbarkeit. Qwen2.5 3B ist für einfache Werkzeugaufrufe mit kurzem Kontext ausreichend; ein langer Kontext würde den RAM des Q6A sprengen. Parakeet (STT) und Gemma werden nicht eingesetzt.
 
 ## Umfang und Meilensteine
 
@@ -250,8 +270,8 @@ Hermes-Agent und OpenClaw sind aus dem Plan gestrichen. Ein 3B-Modell ist für z
 | --- | --- |
 | Alice (`redqueen`) | Standard, geht ins MVP, mit Prompt und Satzpaket |
 | The Queen und White Queen | Prompts stehen in dieser Spec; Satzpakete direkt nach dem MVP, außer sie sind so klein, dass sie noch mit ins MVP passen |
-| Takoma (`takoma`) | Charakter festgehalten, Pack derselben Form nach dem MVP |
-| Auslieferung | Integration über HACS, optional später Core; App nur wenn ein Dienst auf dem HA-Rechner nötig ist; KI bleibt auf dem Q6A |
+| Takoma (`takoma`) | Charakter festgehalten (freundlich, verspielt, nachdenklich, loyal, begeistert), Pack derselben Form nach dem MVP |
+| Auslieferung | Persona Shell als Integration über HACS, optional später Core oder Marketplace; Skill-Packs über eigenen Loader, nicht als eigene Integration oder App; KI bleibt auf dem Q6A |
 | Agenten-Modus | eigener leichter Modus von Persona Shell, nach dem MVP als Schritt M5 |
 
 Meilensteine (M1, M2 und M4 sind ein Vorschlag, M0, M3 und M5 sind abgestimmt):
@@ -263,4 +283,4 @@ Meilensteine (M1, M2 und M4 sind ein Vorschlag, M0, M3 und M5 sind abgestimmt):
 | M2 | Stimmungsmodul aus HA-Ereignissen, Gedächtnis, Spitzname bei der Einrichtung |
 | M3 | Fallback-Kette ohne LLM mit Persona-Vorlagen, wenn der Q6A ausfällt |
 | M4 | Ungefragtes Reden (Aus, Wichtig, Gesprächig, Ruhezeit) und Watchman |
-| M5 | Agenten-Modus, nach dem MVP; danach Packs für The Queen, White Queen und Takoma |
+| M5 | Agenten-Modus nach dem MVP: Policy-Schicht vor Tool-Aufrufen, Gedächtnis in Schichten, kein LLM-Heartbeat; danach Packs für The Queen, White Queen und Takoma |

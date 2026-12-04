@@ -1,4 +1,4 @@
-"""Unit tests for containment state machine."""
+"""Unit-Tests für den Watchman-Zustandsautomaten."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPONENT = ROOT / "custom_components" / "alice_containment_alarm"
+COMPONENT = ROOT / "custom_components" / "persona_shell_watchman"
 
 
 def _install_homeassistant_stubs() -> None:
@@ -51,8 +51,8 @@ def _load_module(name: str, filename: str):
 
 
 _install_homeassistant_stubs()
-const = _load_module("alice_containment_alarm.const", "const.py")
-containment = _load_module("alice_containment_alarm.containment", "containment.py")
+const = _load_module("persona_shell_watchman.const", "const.py")
+containment = _load_module("persona_shell_watchman.containment", "containment.py")
 
 ContainmentController = containment.ContainmentController
 hash_pin = containment.hash_pin
