@@ -1,0 +1,3 @@
+"""Persona Shell interactive installer."""
+
+__version__ = "0.1.0"

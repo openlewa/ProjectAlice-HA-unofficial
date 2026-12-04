@@ -46,3 +46,52 @@ jobs:
         with:
           category: integration
           ignore: brands topics issues
+
+  installer:
+    name: Installer (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install Ansible
+        run: python -m pip install --upgrade pip ansible
+      - name: Install installer dependencies
+        working-directory: installer
+        run: pip install -e ".[dev]"
+      - name: Run installer tests
+        working-directory: installer
+        run: python -m pytest tests -q
+      - name: Reject Docker and community.docker
+        working-directory: installer
+        run: |
+          if grep -RInE 'community\.docker|docker-compose|get\.docker\.com|docker-ce' \
+              ansible persona_installer install.sh README.md; then
+            echo "Docker must not return to the installer"
+            exit 1
+          fi
+      - name: Verify install.sh syntax
+        working-directory: installer
+        run: bash -n install.sh
+      - name: Ansible syntax-check (rpi_hailo)
+        working-directory: installer/ansible
+        run: >
+          ansible-playbook --syntax-check site.yml
+          -e "board=rpi_hailo stack_dir=/tmp/voice ollama_model=qwen2.5:1.5b
+          whisper_model=tiny-int8 piper_voice=de_DE-thorsten-low"
+      - name: Ansible syntax-check (q6a_armbian)
+        working-directory: installer/ansible
+        run: >
+          ansible-playbook --syntax-check site.yml
+          -e "board=q6a_armbian stack_dir=/tmp/voice ollama_model=qwen2.5:3b
+          whisper_model=base-int8 piper_voice=de_DE-thorsten-low"
+      - name: Install ansible-lint
+        run: pip install ansible-lint
+      - name: Run ansible-lint
+        working-directory: installer/ansible
+        run: ansible-lint site.yml

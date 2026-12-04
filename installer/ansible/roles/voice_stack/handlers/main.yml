@@ -1,0 +1,45 @@
+---
+- name: "wyoming-faster-whisper neu starten / Restart wyoming-faster-whisper"
+  ansible.builtin.systemd:
+    name: wyoming-faster-whisper
+    state: restarted
+    enabled: true
+    daemon_reload: true
+  when: install_whisper | bool
+
+- name: "wyoming-piper neu starten / Restart wyoming-piper"
+  ansible.builtin.systemd:
+    name: wyoming-piper
+    state: restarted
+    enabled: true
+    daemon_reload: true
+  when: install_piper | bool
+
+- name: "wyoming-openwakeword neu starten / Restart wyoming-openwakeword"
+  ansible.builtin.systemd:
+    name: wyoming-openwakeword
+    state: restarted
+    enabled: true
+    daemon_reload: true
+  when: install_openwakeword | bool
+
+- name: "Ollama neu starten / Restart Ollama"
+  ansible.builtin.systemd:
+    name: ollama
+    state: restarted
+    daemon_reload: true
+  failed_when: false
+
+- name: "hailo-ollama neu starten / Restart hailo-ollama"
+  ansible.builtin.systemd:
+    name: hailo-ollama
+    state: restarted
+    daemon_reload: true
+  when: hailo_ollama_executable | default('') | length > 0
+  failed_when: false
+
+- name: "Hailo-Kernel-Modul laden / Load Hailo kernel module"
+  ansible.builtin.command: modprobe hailo_pci
+  register: persona_modprobe
+  changed_when: persona_modprobe.rc == 0
+  failed_when: false

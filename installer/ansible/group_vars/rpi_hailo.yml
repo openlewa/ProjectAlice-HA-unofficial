@@ -1,0 +1,54 @@
+---
+# Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H, 40 TOPS INT4, 8 GB LPDDR4X)
+# Running Raspberry Pi OS Bookworm 64-bit
+#
+# ── Acceleration status (Hailo-10H) ─────────────────────────────────────
+#
+# Hailo-10H is fundamentally different from the Hailo-8L in the original
+# AI HAT+:
+#
+#   • 40 TOPS (INT4), 8 GB on-board LPDDR4X — designed for GenAI.
+#   • hailo-ollama: Hailo's modified Ollama backend that uses the Hailo-10H
+#     for LLM inference instead of the CPU. Supports Qwen2.5-1.5B/Coder-1.5B
+#     at launch; exposed on the same HTTP port (11434) as standard Ollama.
+#     Source: raspberrypi.com news "Introducing the Raspberry Pi AI HAT+ 2",
+#             hailo.ai blog (Feb 2026).
+#   • hailo-whisper (HEF): Hailo-accelerated Whisper-Base (HailoRT 5.1.1)
+#     and Whisper-Small (HailoRT 5.2.0). Part of hailo-apps gen_ai pipeline.
+#     Accuracy note: Whisper-Base on Hailo is fast but ~40 % WER in noisy
+#     conditions; Whisper-Small improves significantly (requires 5.2.0).
+#     Source: hailo community forum, March 2026.
+#   • Wyoming-openWakeWord runs on CPU (Cortex-A76) as a native systemd unit.
+#     Hailo wake-word HEFs are not wired into wyoming-openwakeword.
+#   • TTS (Piper): CPU-only; fast enough on A76.
+#
+# ── Practical stack with Hailo-10H ───────────────────────────────────────
+#
+#   Component    Backend           Notes
+#   ---------    -------           -----
+#   LLM          hailo-ollama      Hailo-10H; same HTTP API as Ollama
+#   STT          wyoming-hailo-    wrapped hailo-whisper (Base/Small);
+#                whisper-bridge    falls back to wyoming-faster-whisper CPU
+#   Wake word    CPU               openWakeWord ONNX via Wyoming
+#   TTS          CPU               Piper ONNX via Wyoming
+#
+# If hailo-ollama fails to install (not in apt/pip yet), Ansible falls back
+# to standard Ollama (CPU Cortex-A76 ARM NEON).
+
+ansible_user: "pi"
+
+install_hailo: true
+# Try to install hailo-ollama (Hailo-10H LLM backend); falls back to Ollama
+install_hailo_ollama: true
+# Try to install hailo-apps (Whisper + gen-AI pipeline); falls back to CPU
+install_hailo_apps: true
+
+stack_dir: "/opt/persona-shell"
+
+# Recommended models for the Hailo-10H
+ollama_model: "qwen2.5:1.5b"
+whisper_model: "whisper-base"  # HEF model; fallback: tiny-int8 (CPU)
+piper_voice: "de_DE-thorsten-low"
+ollama_gpu_flag: ""
+
+common_extra_packages: []

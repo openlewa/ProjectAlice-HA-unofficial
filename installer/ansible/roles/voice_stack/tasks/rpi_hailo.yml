@@ -1,0 +1,156 @@
+---
+# Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H) pre-steps
+# Sources:
+#   raspberrypi.com/news/introducing-the-raspberry-pi-ai-hat-plus-2…
+#   hailo.ai/blog/bringing-on-device-generative-ai-to-the-pi…
+#   github.com/hailo-ai/hailo-apps (v2a_demo)
+#   hailo community forum (Whisper-Small / HailoRT 5.2.0, March 2026)
+
+- name: "SSH-Dienst aktivieren / Enable SSH"
+  ansible.builtin.systemd:
+    name: ssh
+    enabled: true
+    state: started
+  failed_when: false
+
+# ── Hailo-10H base stack (HailoRT + PCIe driver) ─────────────────────────
+
+- name: "Hailo-Installationsstatus pruefen / Check Hailo install status"
+  ansible.builtin.command: hailortcli fw-control identify
+  register: hailo_check
+  changed_when: false
+  failed_when: false
+
+- name: "hailo-all installieren (Hailo-10H Treiber + Runtime) / Install hailo-all"
+  ansible.builtin.apt:
+    name: hailo-all
+    state: present
+    update_cache: true
+  when:
+    - install_hailo | bool
+    - hailo_check.rc != 0
+  notify: "Hailo-Kernel-Modul laden / Load Hailo kernel module"
+
+- name: "Hailo-Modul pruefen / Check Hailo kernel module"
+  ansible.builtin.command: lsmod
+  register: lsmod_out
+  changed_when: false
+  failed_when: false
+
+- name: "Hailo PCIe-Modul laden / Load Hailo PCIe module"
+  ansible.builtin.command: modprobe hailo_pci
+  when:
+    - install_hailo | bool
+    - "'hailo_pci' not in lsmod_out.stdout"
+  changed_when: true
+  failed_when: false
+
+# ── hailo-apps (Hailo voice/GenAI pipeline) ──────────────────────────────
+# hailo-apps provides: Whisper-Base HEF (5.1.1) / Whisper-Small HEF (5.2.0)
+#   and the Voice-to-Action demo pipeline (not Wyoming-compatible today).
+# It also exposes the hailo-ollama backend if installed separately.
+
+- name: "hailo-apps Virtualenv / Create hailo-apps venv"
+  ansible.builtin.command:
+    cmd: "{{ persona_venv_command }} --system-site-packages {{ stack_dir }}/hailo/venv"
+    creates: "{{ stack_dir }}/hailo/venv/bin/python"
+  when: install_hailo_apps | bool
+
+- name: "hailo-apps installieren / Install hailo-apps"
+  ansible.builtin.pip:
+    name: hailo_apps
+    state: present
+    virtualenv: "{{ stack_dir }}/hailo/venv"
+    virtualenv_site_packages: true
+  register: hailo_apps_install
+  when: install_hailo_apps | bool
+  failed_when: false
+
+- name: "hailo-apps Installations-Ergebnis / hailo-apps install result"
+  ansible.builtin.debug:
+    msg: >-
+      {% if hailo_apps_install is not skipped and not hailo_apps_install.failed %}
+      hailo-apps installiert / installed. Whisper-Base HEF verfuegbar.
+      Fuer Whisper-Small: HailoRT 5.2.0 erforderlich (manuell aus Hailo
+      Developer Zone installieren). Siehe:
+      community.hailo.ai/t/speech-to-text-does-not-work-well/.../19003
+      {% else %}
+      hailo-apps nicht verfuegbar (pip install fehlgeschlagen oder deaktiviert).
+      STT laeuft auf CPU via wyoming-faster-whisper (Fallback).
+      {% endif %}
+  when: install_hailo_apps | bool
+
+# ── hailo-ollama (Hailo-10H LLM backend, ersetzt Ollama / replaces Ollama) ──
+# hailo-ollama exposes the same HTTP API as standard Ollama on port 11434
+# but runs inference on the Hailo-10H (Qwen2.5-1.5B at launch).
+# Source: raspberrypi.com AI HAT+ 2 announcement, hailo-ai/hailo-apps.
+
+- name: "hailo-ollama Virtualenv / Create hailo-ollama venv"
+  ansible.builtin.command:
+    cmd: "{{ persona_venv_command }} --system-site-packages {{ stack_dir }}/hailo-ollama/venv"
+    creates: "{{ stack_dir }}/hailo-ollama/venv/bin/python"
+  when: install_hailo_ollama | bool
+
+- name: "hailo-ollama per pip installieren / pip install hailo-ollama"
+  ansible.builtin.pip:
+    name: hailo-ollama
+    state: present
+    virtualenv: "{{ stack_dir }}/hailo-ollama/venv"
+    virtualenv_site_packages: true
+  register: hailo_ollama_install
+  when: install_hailo_ollama | bool
+  failed_when: false
+
+- name: "hailo-ollama Binaer suchen / Locate hailo-ollama binary"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ stack_dir }}/hailo-ollama/venv/bin/hailo-ollama"
+    - /usr/bin/hailo-ollama
+    - /usr/local/bin/hailo-ollama
+  register: hailo_ollama_bins
+  when: install_hailo_ollama | bool
+
+- name: "hailo-ollama Pfad merken / Remember hailo-ollama path"
+  ansible.builtin.set_fact:
+    hailo_ollama_executable: >-
+      {{
+        (
+          hailo_ollama_bins.results
+          | selectattr('stat.exists')
+          | selectattr('stat.executable')
+          | map(attribute='item')
+          | list
+          | first
+        ) | default('', true)
+      }}
+  when: install_hailo_ollama | bool
+
+- name: "hailo-ollama Ergebnis / hailo-ollama result"
+  ansible.builtin.debug:
+    msg: >-
+      {% if hailo_ollama_executable | default('') | length > 0 %}
+      hailo-ollama: {{ hailo_ollama_executable }}.
+      systemd-Unit bindet OLLAMA_HOST=0.0.0.0:{{ ollama_port }}
+      (Upstream-Default ist Port 8000). HEF-Modelle, kein `ollama pull`.
+      Quelle: hailo-ai/hailo_model_zoo_genai docs/USAGE.rst
+      {% else %}
+      hailo-ollama nicht verfuegbar (weder pip noch /usr/bin).
+      Fallback auf Standard-Ollama (CPU, oder Vulkan falls vorhanden).
+      {% endif %}
+  when: install_hailo_ollama | bool
+
+# ── GPU-Speicher minimieren / Minimize GPU mem ────────────────────────────
+
+- name: "Boot-config finden / Find boot config"
+  ansible.builtin.stat:
+    path: /boot/firmware/config.txt
+  register: persona_firmware_config
+
+- name: "GPU-Speicher auf 16 MB setzen (headless) / Set GPU mem to 16 MB"
+  ansible.builtin.lineinfile:
+    path: "{{ '/boot/firmware/config.txt' if persona_firmware_config.stat.exists else '/boot/config.txt' }}"
+    regexp: "^gpu_mem="
+    line: "gpu_mem=16"
+    backup: true
+  failed_when: false
